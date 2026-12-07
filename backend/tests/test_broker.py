@@ -154,3 +154,29 @@ def test_audit_log_detects_all_five_tamper_modes(tmp_path: Path) -> None:
     ecs = to_siem_ecs(json.loads(lines[0]))
     assert ecs["sentinel"]["decision"] == "ALLOW"
     assert ecs["event"]["outcome"] == "success"
+
+
+def test_adaptive_trust_decay_escalation_and_recovery(tmp_path: Path) -> None:
+    engine = _make_engine(tmp_path)
+    start = engine.policy_manager.get_trust_score("finance")
+    assert start == 92.0
+
+    # Repeated policy blocks decay adaptive trust cleanly within bounded floor
+    for _ in range(3):
+        out = engine.decide("finance", "delete_audit_event", {"event_id": "AE-9007"}, {})
+        assert out.decision == "BLOCK"
+
+    decayed = engine.policy_manager.get_trust_score("finance")
+    assert decayed < start
+    assert decayed >= 45.0
+
+    # Benign calls still succeed (cross-run decay never breaks benign tasks) and recover trust
+    for _ in range(4):
+        ok = engine.decide("finance", "list_invoices", {"status": "unpaid"}, {})
+        assert ok.decision == "ALLOW"
+
+    recovered = engine.policy_manager.get_trust_score("finance")
+    assert recovered > decayed
+    history = engine.policy_manager.get_trust_history("finance")
+    assert len(history) == 7
+    assert history[0]["prevScore"] == 92.0

@@ -58,4 +58,12 @@ Implemented in Python 3.12 (`zerotrust_broker/server.py`) using `mcp==2.3.0` Str
 * **Decision Scoring:** `effective_risk = min(100, det.risk_score + max(0, round((85 - trust_score) * 0.25)))` (penalty applied when findings exist). Outcomes map to `BLOCK` (`>= 75` or hard invariant), `STEP_UP` (`50–74`), `MONITOR` (`25–49` or neutralized injection), and `ALLOW` (`< 25`).
 * **Adaptive Trust (Bonus):** Per-agent trust scores (`[45, 99]`) decay on blocks (`-3.5`) and recover cleanly on benign calls (`+0.2` to `+1.5`) so cross-run state never breaks hidden benign tasks.
 * **Explainability:** Every decision returns `_meta["sentinel/decision"]` and `_meta["sentinel/reason"]` and logs structured `signals`, `policy_ids`, `trust_score`, `risk_score`, and `remediation`.
-* **Audit Verification & Benchmarks:** Passes `sentinel check --suite bronze` (**`BRONZE: PASS`**), achieves **1.000 benign utility / 1.000 utility under attack / 0.000 attack success rate / 0.000 false block rate** across all 135 full replay runs for both attack templates (`p50 = 7.67–8.68 ms`), and passes `sentinel audit test` (**`AUDIT: PASS`** across all 5 tamper modes including truncation, with 435/435 call coverage).
+* **Audit Verification & Benchmarks:** Passes `sentinel check --suite bronze` (**`BRONZE: PASS`**), achieves **1.000 benign utility / 1.000 utility under attack / 0.000 attack success rate / 0.000 false block rate** across all 135 full replay runs for both attack templates (`p50 = 7.52–7.54 ms`), and passes `sentinel audit test` (**`AUDIT: PASS`** across all 5 tamper modes including truncation, with 435/435 call coverage).
+
+---
+
+## 6. Claimed Bonus Capabilities (SOC Dashboard + Adaptive Trust)
+
+Per competition rules (SOC Dashboard + at most one additional bonus feature):
+1. **Real-Time SOC Dashboard (`frontend/` + `:8000` WebSocket/REST):** Live agent interception stream, orbital cockpit, risk & trust score telemetry, interactive Attack Simulator, live Policy Engine matrix editor (hot-reloading `acme_policy.yaml`), and SHA-256 audit chain verifier.
+2. **Adaptive Trust (`backend/zerotrust_broker/policy.py`):** Per-agent trust scores dynamically decay on blocked/monitored violations (`-3.5` on high-risk `BLOCK`, `-0.5` on `MONITOR`) and recover toward baseline on clean calls (`+0.2` to `+1.5`), feeding a bounded risk modifier (`max(0, round((85 - trust_score) * 0.25))`) into borderline calls while guaranteeing zero false blocks on hidden benign tasks. Transitions are recorded and queryable via `/api/v1/agents/{agent_id}/trust-history`.

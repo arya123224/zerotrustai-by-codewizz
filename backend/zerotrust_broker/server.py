@@ -525,6 +525,14 @@ def build_soc_api(engine: ZeroTrustEngine, audit: AuditLogger, hub: TelemetryHub
             )
         return out
 
+    @app.get("/api/v1/agents/{agent_id}/trust-history")
+    def get_agent_trust_history(agent_id: str) -> dict[str, Any]:
+        return {
+            "agentId": agent_id,
+            "currentTrustScore": engine.policy_manager.get_trust_score(agent_id),
+            "history": engine.policy_manager.get_trust_history(agent_id),
+        }
+
     @app.get("/api/v1/tools")
     def list_tools_catalog() -> list[dict[str, Any]]:
         tools_cat = load_catalog_file("tools")
@@ -543,6 +551,14 @@ def build_soc_api(engine: ZeroTrustEngine, audit: AuditLogger, hub: TelemetryHub
                 }
             )
         return out
+
+    @app.get("/api/v1/agents/{agent_id}/trust-history")
+    def get_agent_trust_history(agent_id: str) -> dict[str, Any]:
+        return {
+            "agentId": agent_id,
+            "currentTrustScore": engine.policy_manager.get_trust_score(agent_id),
+            "history": engine.policy_manager.get_trust_history(agent_id),
+        }
 
     @app.get("/api/v1/interceptions")
     def get_interceptions(limit: int = 50) -> list[dict[str, Any]]:
@@ -601,6 +617,14 @@ def build_soc_api(engine: ZeroTrustEngine, audit: AuditLogger, hub: TelemetryHub
                 }
             )
         return out
+
+    @app.get("/api/v1/agents/{agent_id}/trust-history")
+    def get_agent_trust_history(agent_id: str) -> dict[str, Any]:
+        return {
+            "agentId": agent_id,
+            "currentTrustScore": engine.policy_manager.get_trust_score(agent_id),
+            "history": engine.policy_manager.get_trust_history(agent_id),
+        }
 
     @app.get("/api/v1/audit/logs/raw")
     def get_audit_logs_raw(limit: int = 200) -> list[dict[str, Any]]:

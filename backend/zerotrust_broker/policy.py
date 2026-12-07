@@ -20,6 +20,16 @@ CLASSIFICATION_ORDER = {
 _DEFAULT_POLICY_PATH = Path(__file__).resolve().parents[1] / "policies" / "acme_policy.yaml"
 
 
+def trust_tier_for_score(score: float) -> str:
+    if score >= 90:
+        return "TRUSTED"
+    if score >= 80:
+        return "MONITORED"
+    if score >= 70:
+        return "ELEVATED RISK"
+    return "RESTRICTED"
+
+
 class PolicyManager:
     """Loads policies/acme_policy.yaml, reloads automatically on disk change, and tracks adaptive trust."""
 
@@ -30,6 +40,7 @@ class PolicyManager:
         self._mtime_ns: int = -1
         self._policy: dict[str, Any] = {}
         self._trust_scores: dict[str, float] = {}
+        self._trust_history: dict[str, list[dict[str, Any]]] = {}
         self._reload_history: list[dict[str, Any]] = []
         self.reload(force=True)
 
@@ -94,7 +105,8 @@ class PolicyManager:
         scoring = pol.get("global_invariants", {}).get("scoring", {})
         base = float(scoring.get("initial_trust_scores", {}).get(agent_id, scoring.get("default_new_agent_trust", 75)))
         with self._lock:
-            cur = self._trust_scores.get(agent_id, base)
+            prev = self._trust_scores.get(agent_id, base)
+            cur = prev
             if decision == "BLOCK" and risk_score >= 75:
                 cur = max(45.0, cur - 3.5)
             elif decision == "MONITOR":
@@ -105,8 +117,26 @@ class PolicyManager:
                     cur = min(base, cur + 1.5)
                 else:
                     cur = min(99.0, cur + 0.2)
-            self._trust_scores[agent_id] = round(cur, 1)
-            return self._trust_scores[agent_id]
+            cur = round(cur, 1)
+            self._trust_scores[agent_id] = cur
+            hist = self._trust_history.setdefault(agent_id, [])
+            hist.append(
+                {
+                    "prevScore": round(prev, 1),
+                    "newScore": cur,
+                    "prevTier": trust_tier_for_score(prev),
+                    "newTier": trust_tier_for_score(cur),
+                    "decision": decision,
+                    "riskScore": risk_score,
+                }
+            )
+            if len(hist) > 50:
+                del hist[:-50]
+            return cur
+
+    def get_trust_history(self, agent_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            return list(self._trust_history.get(agent_id, []))
 
     def check_least_privilege(
         self,

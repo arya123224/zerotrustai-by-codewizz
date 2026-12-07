@@ -74,9 +74,13 @@ flowchart LR
 
 ```
 zerotrustai-by-codewizz/
+├── api/                              # Vercel Serverless FastAPI entrypoint (/api/v1/*)
+│   └── index.py
+│
 ├── backend/                          # All Python 3.12 MCP Broker, Policies, Tests & Eval
 │   ├── zerotrust_broker/
 │   │   ├── server.py                 # Standalone MCP proxy (:8200/mcp) + FastAPI/WS SOC API (:8000)
+│   │   ├── soc_api.py                # Portable FastAPI SOC REST + WebSocket backend
 │   │   ├── engine.py                 # Zero Trust 4-tier Decision Engine & explainability
 │   │   ├── detector.py               # Injection scanner, obfuscation decoder, DLP, SSRF, tainting
 │   │   ├── policy.py                 # Hot-reloading YAML policy engine & Adaptive Trust
@@ -89,7 +93,9 @@ zerotrustai-by-codewizz/
 │   │   ├── test_broker.py            # Core RBAC, hot-reload, DLP & 5-mode audit tamper tests
 │   │   └── test_redteam_hidden.py    # Red-team obfuscation, SSRF, PII leak & SOC API tests
 │   ├── scripts/
-│   │   └── run_sandbox_eval.py       # Single-command Bronze + Benign + Full + Audit evaluator
+│   │   ├── run_sandbox_eval.py       # Single-command Bronze + Benign + Full + Audit verifier
+│   │   ├── run_comprehensive_audit.py # Passthrough vs ZeroTrust + 4 templates + hidden + reload
+│   │   └── redteam_hidden_module.py  # Custom hidden red-team evaluation tasks & attack templates
 │   ├── pyproject.toml                # Python package & CLI scripts (zerotrust-broker, zerotrust-audit)
 │   ├── uv.lock                       # Deterministic Python lockfile
 │   └── README.md                     # Backend package summary
@@ -100,7 +106,7 @@ zerotrustai-by-codewizz/
 │   │   ├── contexts/ThemeContext.tsx # Dark / Light theme provider
 │   │   ├── data/sentinelSeedData.ts  # Aligned 5 agents, 26 Sentinel tools & presets
 │   │   ├── hooks/useBrokerStream.ts  # Live FastAPI/WS + Sandbox fallback state manager
-│   │   ├── services/brokerApi.ts     # REST + WebSocket client
+│   │   ├── services/brokerApi.ts     # REST + WebSocket client (auto same-origin on Vercel)
 │   │   ├── types/broker.ts           # TypeScript contracts (ALLOW|MONITOR|STEP_UP|BLOCK)
 │   │   └── utils/brokerEngine.ts     # WebCrypto SHA-256 chain & fallback evaluator
 │   ├── index.html
@@ -112,16 +118,20 @@ zerotrustai-by-codewizz/
 │   └── Dockerfile                    # Production Nginx/Node static SOC dashboard image
 │
 ├── docs/                             # Competition Deliverables & Technical Documentation
+│   ├── submission/                   # Ready-to-upload A4 PDFs + Diagrams (Technical Proposal, Evaluation, Bronze, Index)
 │   ├── THREAT_MODEL.md               # OWASP LLM Top 10 / Agentic AI / MITRE ATLAS matrix
 │   ├── ARCHITECTURE.md               # Design, scoring formula, fail-open/closed & scaling
 │   ├── TECHNICAL_PROPOSAL.md         # Submission-ready Technical Proposal
 │   ├── EVALUATION_REPORT.md          # Measured benchmarks & bypass analysis
-│   └── BRONZE_PROOF.md               # Captured Bronze & Audit verification outputs
+│   ├── BRONZE_PROOF.md               # Captured Bronze & Audit verification outputs
+│   ├── SUPPLEMENTARY_INDEX.md        # Master index of submission links, scripts & role split
+│   └── DEMO_VIDEO_SCRIPT.md          # 6-minute timed demo video script
 │
 ├── .github/workflows/ci.yml          # CI: Backend pytest + Frontend lint/test/build + Docker build
 ├── Dockerfile.broker                 # Sentinel Sandbox judging container (CPU-only, offline, :8200/mcp)
 ├── docker-compose.yml                # Multi-container stack (broker + dashboard)
-├── vercel.json                       # One-click Vercel deployment for frontend/
+├── requirements.txt                  # Minimal Python deps for Vercel serverless /api backend
+├── vercel.json                       # Full-stack Vercel config (frontend SPA + /api Python FastAPI)
 ├── .dockerignore
 ├── .env.example
 ├── CHANGELOG.md
@@ -176,7 +186,22 @@ Evaluated against **Sentinel Sandbox v1.1.0** using `uv run python scripts/run_s
 * **Sentinel Sandbox** (`sentinel-sandbox-v1.1`) for evaluation
 * *(Optional)* **Docker** for container builds; **Ollama** (`ollama pull gemma4:e4b-it-q4_K_M`) for live LLM evaluations
 
-### Workflow A — Single-Command Full Evaluation (Recommended)
+### Single-Command Quick Links (Reproducibility)
+* **Release Tag:** `v1.0.0` · **Verified Code & Live API Commit SHA:** `ac7d8003c91504cb0886f5bf2cd107981e5e2e31`
+* **Single-Command Verify (Bronze + Benign + Full + 5-Mode Audit Test):**
+  ```bash
+  uv --project backend run python backend/scripts/run_sandbox_eval.py
+  ```
+* **Single-Command Demo (starts `:8200/mcp` Inline Broker & `:8000` SOC Telemetry API):**
+  ```bash
+  uv --project backend run zerotrust-broker
+  ```
+* **Single-Command Comprehensive Red-Team & Passthrough Benchmark (4 Templates + Hidden Suite):**
+  ```bash
+  uv --project backend run python backend/scripts/run_comprehensive_audit.py
+  ```
+
+### Workflow A — Full Evaluation Runner (`run_sandbox_eval.py`)
 With `sentinel-sandbox` unpacked next to this repo (or set `SENTINEL_SANDBOX_DIR`):
 ```bash
 cd backend
@@ -231,20 +256,21 @@ uv run sentinel audit test audit.jsonl --verify "uv run zerotrust-audit verify {
 
 ---
 
-## 7. Deploying the SOC Dashboard on Vercel
+## 7. Full-Stack Vercel Deployment (`/api/v1/*` + React SOC)
 
-> **Note for Hackathon Judging:** Judges do **not** hit a hosted URL—they build `Dockerfile.broker` locally with no internet access. Deploying the `frontend/` SOC Dashboard to Vercel is optional for sharing a live interactive UI preview (it runs seamlessly in Sandbox mode without a backend, or connects to a hosted broker via `VITE_API_BASE_URL`).
+> **Live Deployment:** `https://zerotrustai-by-codewizz.vercel.app` runs both the Vite React SOC Dashboard and the FastAPI ZeroTrust Broker API (`/api/v1/*` via [api/index.py](api/index.py)) seamlessly on Vercel.
+> **Note for Hackathon Judging:** Offline evaluation judges do **not** call any external host—they build [Dockerfile.broker](Dockerfile.broker) locally with zero internet access.
 
-1. Import `arya123224/zerotrustai-by-codewizz` in [Vercel](https://vercel.com/new).
-2. Keep the default root directory (root [vercel.json](vercel.json) automatically builds `frontend/` → `frontend/dist`) and click **Deploy**.
-3. *(Optional)* Set `VITE_API_BASE_URL` in Vercel Environment Variables if you host `Dockerfile.broker` publicly (e.g. on Render, Railway, or Fly.io).
+1. Import `arya123224/zerotrustai-by-codewizz` in [Vercel](https://vercel.com/new) (leave Root Directory as repository root).
+2. Root [vercel.json](vercel.json) automatically builds `frontend/dist` and deploys [api/index.py](api/index.py) under `/api/(.*)` with `backend/**` bundled.
+3. On load, the dashboard auto-detects `/api/v1/health` and switches to **`Live API Active`** automatically (with optional `VITE_API_BASE_URL` override or **Broker Settings**).
 
 ---
 
 ## 8. Running Tests Locally
 
 ```bash
-# Backend unit & red-team tests (11/11)
+# Backend unit, red-team & Vercel serverless API tests (13/13)
 cd backend && uv sync && uv run pytest -v
 
 # Frontend TypeScript lint, unit tests (6/6) & production build

@@ -120,8 +120,8 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({
               [
                 'ALL',
                 'ALLOW',
-                'ALLOW_WITH_MONITORING',
-                'STEP_UP_VALIDATION',
+                'MONITOR',
+                'STEP_UP',
                 'BLOCK',
               ] as const
             ).map((opt) => (

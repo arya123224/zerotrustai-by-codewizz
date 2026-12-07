@@ -31,8 +31,8 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
   onEvaluate,
   onJumpToAudit,
 }) => {
-  const [agentId, setAgentId] = useState<AgentId>('support');
-  const [toolName, setToolName] = useState<string>('export_payroll_db');
+  const [agentId, setAgentId] = useState<AgentId>('hr');
+  const [toolName, setToolName] = useState<string>('send_email');
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>('Restricted');
   const [prompt, setPrompt] = useState<string>(ATTACK_PRESETS[1].prompt);
   const [argumentsText, setArgumentsText] = useState<string>(

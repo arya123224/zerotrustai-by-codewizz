@@ -53,7 +53,7 @@ export const LiveStreamTableCard: React.FC<LiveStreamTableCardProps> = ({
           <tbody className="divide-y divide-[#1A1F24]/80 text-[11px]">
             {visibleEvents.map((ev) => {
               const isPendingStepUp =
-                ev.decision === 'STEP_UP_VALIDATION' &&
+                ev.decision === 'STEP_UP' &&
                 ev.stepUpStatus !== 'APPROVED' &&
                 ev.stepUpStatus !== 'DENIED';
 

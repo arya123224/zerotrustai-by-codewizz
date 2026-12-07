@@ -105,8 +105,8 @@ export const LiveStreamView: React.FC<LiveStreamViewProps> = ({
           >
             <option value="ALL">All Decisions</option>
             <option value="ALLOW">ALLOW</option>
-            <option value="ALLOW_WITH_MONITORING">ALLOW WITH MONITORING</option>
-            <option value="STEP_UP_VALIDATION">STEP-UP VALIDATION</option>
+            <option value="MONITOR">MONITOR</option>
+            <option value="STEP_UP">STEP-UP</option>
             <option value="BLOCK">BLOCK</option>
           </select>
 
@@ -140,7 +140,7 @@ export const LiveStreamView: React.FC<LiveStreamViewProps> = ({
             <tbody className="divide-y divide-[#1A1F24] text-xs">
               {filtered.map((ev) => {
                 const isPending =
-                  ev.decision === 'STEP_UP_VALIDATION' &&
+                  ev.decision === 'STEP_UP' &&
                   ev.stepUpStatus !== 'APPROVED' &&
                   ev.stepUpStatus !== 'DENIED';
                 return (

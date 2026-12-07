@@ -2,6 +2,17 @@ node_modules/
 build/
 dist/
 coverage/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.sentinel/
+runs/
+.eval_artifacts/
+*.jsonl
+*.jsonl.head
+*.jsonl.key
 .DS_Store
 *.log
 .env*

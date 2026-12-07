@@ -71,25 +71,25 @@ export const RightAlertInspectorRail: React.FC<RightAlertInspectorRailProps> = (
   }
 
   const isPendingStepUp =
-    event.decision === 'STEP_UP_VALIDATION' &&
+    event.decision === 'STEP_UP' &&
     event.stepUpStatus !== 'APPROVED' &&
     event.stepUpStatus !== 'DENIED';
 
   const pillColor =
     event.decision === 'BLOCK'
       ? 'bg-rose-500 text-white'
-      : event.decision === 'STEP_UP_VALIDATION'
+      : event.decision === 'STEP_UP'
       ? 'bg-amber-500 text-[#080A0C]'
-      : event.decision === 'ALLOW_WITH_MONITORING'
+      : event.decision === 'MONITOR'
       ? 'bg-sky-500 text-[#080A0C]'
       : 'bg-emerald-500 text-[#080A0C]';
 
   const decisionTitle =
     event.decision === 'BLOCK'
       ? 'Threat: Potential Data Exfiltration'
-      : event.decision === 'STEP_UP_VALIDATION'
+      : event.decision === 'STEP_UP'
       ? 'Step-Up: Sensitive Tool Validation'
-      : event.decision === 'ALLOW_WITH_MONITORING'
+      : event.decision === 'MONITOR'
       ? 'Monitored: Confidential Access'
       : 'Cleared: Nominal Tool Call';
 

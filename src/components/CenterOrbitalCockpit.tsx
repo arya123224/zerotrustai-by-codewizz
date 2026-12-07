@@ -52,10 +52,10 @@ export const CenterOrbitalCockpit: React.FC<CenterOrbitalCockpitProps> = ({
   const allowSlice =
     summary.decisionMix.find((d) => d.decision === 'ALLOW')?.percentage ?? 58;
   const monitorSlice =
-    summary.decisionMix.find((d) => d.decision === 'ALLOW_WITH_MONITORING')
+    summary.decisionMix.find((d) => d.decision === 'MONITOR')
       ?.percentage ?? 28;
   const stepUpSlice =
-    summary.decisionMix.find((d) => d.decision === 'STEP_UP_VALIDATION')
+    summary.decisionMix.find((d) => d.decision === 'STEP_UP')
       ?.percentage ?? 9;
   const blockSlice =
     summary.decisionMix.find((d) => d.decision === 'BLOCK')?.percentage ?? 5;

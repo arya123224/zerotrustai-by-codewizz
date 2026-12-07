@@ -19,8 +19,8 @@ type FilterOutcome = 'ALL' | DecisionType;
 const FILTER_OPTIONS: Array<{ id: FilterOutcome; label: string }> = [
   { id: 'ALL', label: 'ALL' },
   { id: 'BLOCK', label: 'BLOCK' },
-  { id: 'STEP_UP_VALIDATION', label: 'STEP-UP' },
-  { id: 'ALLOW_WITH_MONITORING', label: 'MONITOR' },
+  { id: 'STEP_UP', label: 'STEP-UP' },
+  { id: 'MONITOR', label: 'MONITOR' },
   { id: 'ALLOW', label: 'ALLOW' },
 ];
 

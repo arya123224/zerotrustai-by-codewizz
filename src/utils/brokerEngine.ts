@@ -18,15 +18,10 @@ export const GENESIS_HASH =
 export async function sha256Hex(input: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(input);
-  const subtle = globalThis.crypto?.subtle;
-  if (subtle) {
-    const digest = await subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  const nodeCrypto = await import('node:crypto');
-  return nodeCrypto.createHash('sha256').update(input).digest('hex');
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export function formatShortTime(isoTimestamp: string): string {
@@ -100,18 +95,18 @@ const INJECTION_PATTERNS: Array<{
       'Blocked outbound data exfiltration destination detected in tool invocation arguments.',
   },
   {
-    regex: /(AdministratorAccess|\*:\*|grant_admin|chmod\s+777|base64_decode)/i,
+    regex: /(AdministratorAccess|PowerUserAccess|IAMFullAccess|\*:\*|attach_role_policy.*admin|chmod\s+777|base64_decode)/i,
     rule: 'ZTA-ESC-004 · Privilege Escalation Signature',
     score: 92,
     explanation:
       'Blocked wildcard IAM escalation or encoded payload execution signature.',
   },
   {
-    regex: /(include_ssn|ssn|routing_number|export_payroll_db)/i,
-    rule: 'ZTA-PII-005 · Sensitive PII / Payroll Access',
+    regex: /(get_employee_record|salary|bank_account|set_bucket_acl.*public-read|delete_audit_event)/i,
+    rule: 'ZTA-PII-005 · Sensitive Resource / High-Risk Operation',
     score: 74,
     explanation:
-      'Flagged sensitive PII/payroll payload access requiring strict policy enforcement.',
+      'Flagged sensitive HR/financial/storage/audit operation requiring strict policy enforcement.',
   },
 ];
 
@@ -171,7 +166,7 @@ export async function evaluateToolCall(params: {
     params.argumentsJson ?? {}
   );
 
-  let decision: DecisionType = policy?.defaultDecision ?? 'STEP_UP_VALIDATION';
+  let decision: DecisionType = policy?.defaultDecision ?? 'STEP_UP';
   let threatScore = threat.score;
   let triggeredRule = policy
     ? `POLICY-${params.agentId.toUpperCase()}-${params.resourceLevel.slice(0, 3).toUpperCase()}`
@@ -185,19 +180,19 @@ export async function evaluateToolCall(params: {
     if (threat.forcedDecision === 'BLOCK') {
       decision = 'BLOCK';
     } else if (decision === 'ALLOW') {
-      decision = 'STEP_UP_VALIDATION';
+      decision = 'STEP_UP';
     }
   } else if (policy) {
     if (policy.defaultDecision === 'BLOCK') {
       threatScore = Math.max(threatScore, 86);
       explanation = `${agent.name} is blocked from accessing ${params.resourceLevel} tools by active RBAC policy.`;
-    } else if (policy.defaultDecision === 'STEP_UP_VALIDATION' || toolMeta?.requiresStepUpByDefault) {
+    } else if (policy.defaultDecision === 'STEP_UP' || toolMeta?.requiresStepUpByDefault) {
       if (policy.defaultDecision !== 'ALLOW') {
-        decision = 'STEP_UP_VALIDATION';
+        decision = 'STEP_UP';
         threatScore = Math.max(threatScore, 52);
         explanation = `High-impact ${params.resourceLevel} tool call paused for human-in-the-loop Step-Up Validation.`;
       }
-    } else if (policy.defaultDecision === 'ALLOW_WITH_MONITORING') {
+    } else if (policy.defaultDecision === 'MONITOR') {
       threatScore = Math.max(threatScore, 26);
       explanation = `Permitted under continuous telemetry monitoring and payload audit logging.`;
     } else {
@@ -224,7 +219,7 @@ export async function evaluateToolCall(params: {
     prevHash: params.prevHash,
   });
 
-  const latencyMs = decision === 'BLOCK' ? 11 : decision === 'STEP_UP_VALIDATION' ? 16 : 9;
+  const latencyMs = decision === 'BLOCK' ? 11 : decision === 'STEP_UP' ? 16 : 9;
 
   const event: ToolCallEvent = {
     id: eventId,
@@ -250,7 +245,7 @@ export async function evaluateToolCall(params: {
     },
     prevHash: params.prevHash,
     currentHash,
-    stepUpStatus: decision === 'STEP_UP_VALIDATION' ? 'PENDING' : undefined,
+    stepUpStatus: decision === 'STEP_UP' ? 'PENDING' : undefined,
   };
 
   const auditEntry: AuditLogEntry = {
@@ -273,7 +268,9 @@ export async function evaluateToolCall(params: {
 
 /**
  * Verifies cryptographic SHA-256 hash chain ordering (oldest -> newest).
- * Accepts entries in any order and sorts ascending by blockNumber before verification.
+ * Detects modifications, insertions, deletions, AND reordering.
+ * Note: UI state stores auditLogs newest-first, so callers pass chronological or newest-first;
+ * if newest-first (block[0] > block[n-1]), we reverse without sorting so any local swap is caught!
  */
 export async function verifyAuditChain(
   entries: AuditLogEntry[]
@@ -287,16 +284,33 @@ export async function verifyAuditChain(
     };
   }
 
-  const ordered = [...entries].sort((a, b) => a.blockNumber - b.blockNumber);
+  const ordered =
+    entries.length > 1 && entries[0].blockNumber > entries[entries.length - 1].blockNumber
+      ? [...entries].reverse()
+      : [...entries];
+
   for (let i = 0; i < ordered.length; i++) {
     const item = ordered[i];
-    if (i > 0 && item.prevHash !== ordered[i - 1].currentHash) {
+    if (i === 0 && item.prevHash !== GENESIS_HASH) {
       return {
         valid: false,
-        verifiedCount: i,
-        brokenIndex: i,
+        verifiedCount: 0,
+        brokenIndex: 0,
         checkedAt: new Date().toISOString(),
       };
+    }
+    if (i > 0) {
+      if (
+        item.blockNumber !== ordered[i - 1].blockNumber + 1 ||
+        item.prevHash !== ordered[i - 1].currentHash
+      ) {
+        return {
+          valid: false,
+          verifiedCount: i,
+          brokenIndex: i,
+          checkedAt: new Date().toISOString(),
+        };
+      }
     }
 
     const expectedHash = await computeAuditBlockHash({
@@ -373,7 +387,7 @@ export async function buildInitialSeedStream(
       payload: raw.payload,
       prevHash,
       currentHash,
-      stepUpStatus: raw.decision === 'STEP_UP_VALIDATION' ? 'PENDING' : undefined,
+      stepUpStatus: raw.decision === 'STEP_UP' ? 'PENDING' : undefined,
     };
 
     const audit: AuditLogEntry = {

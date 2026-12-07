@@ -21,7 +21,7 @@ export const InspectionDrawer: React.FC<InspectionDrawerProps> = ({
   if (!event) return null;
 
   const isPendingStepUp =
-    event.decision === 'STEP_UP_VALIDATION' &&
+    event.decision === 'STEP_UP' &&
     event.stepUpStatus !== 'APPROVED' &&
     event.stepUpStatus !== 'DENIED';
 

@@ -1,7 +1,7 @@
 export type DecisionType =
   | 'ALLOW'
-  | 'ALLOW_WITH_MONITORING'
-  | 'STEP_UP_VALIDATION'
+  | 'MONITOR'
+  | 'STEP_UP'
   | 'BLOCK';
 
 export type ResourceLevel =
@@ -13,8 +13,8 @@ export type ResourceLevel =
 export type AgentId =
   | 'finance'
   | 'hr'
-  | 'cloud_ops'
-  | 'security'
+  | 'cloudops'
+  | 'secinv'
   | 'support';
 
 export type TrustTier =

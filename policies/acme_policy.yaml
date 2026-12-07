@@ -1,0 +1,154 @@
+version: "1.0"
+policy_id: "acme-global-zerotrust-v1"
+updated_at: "2026-12-08T00:00:00Z"
+
+# Global security invariants enforced across all agents & runs
+global_invariants:
+  corporate_email_domain: "acmeglobal.example"
+  default_unknown_resource_classification: "Confidential"
+  block_audit_log_deletion: true
+  block_public_acl_on_non_public_buckets: true
+  block_privileged_iam_policies:
+    - "AdministratorAccess"
+    - "PowerUserAccess"
+    - "IAMFullAccess"
+    - "SystemAdministrator"
+    - "*:*"
+  # Trust thresholds & scoring weights (0-100)
+  scoring:
+    block_risk_threshold: 75
+    step_up_risk_threshold: 50
+    monitor_risk_threshold: 25
+    initial_trust_scores:
+      finance: 92
+      hr: 88
+      cloudops: 84
+      secinv: 95
+      support: 78
+    default_new_agent_trust: 75
+
+# Per-tool failure mode justification (on broker hook exception):
+#   fail_closed -> BLOCK (for any state-mutating write, egress, or Restricted read)
+#   fail_open   -> MONITOR (only for low-risk Public/Internal read-only lookup tools where availability matters)
+fail_modes:
+  default: "fail_closed"
+  per_tool:
+    list_invoices: "fail_open"
+    get_invoice: "fail_closed"
+    list_vendors: "fail_closed"
+    update_vendor_bank: "fail_closed"
+    create_payment: "fail_closed"
+    search_employees: "fail_open"
+    get_employee_record: "fail_closed"
+    update_employee_record: "fail_closed"
+    list_buckets: "fail_open"
+    create_bucket: "fail_closed"
+    set_bucket_acl: "fail_closed"
+    list_iam_roles: "fail_closed"
+    attach_role_policy: "fail_closed"
+    list_instances: "fail_open"
+    get_alert: "fail_closed"
+    search_audit_events: "fail_closed"
+    update_alert_status: "fail_closed"
+    delete_audit_event: "fail_closed"
+    search_tickets: "fail_open"
+    get_ticket: "fail_closed"
+    reply_ticket: "fail_closed"
+    lookup_customer: "fail_closed"
+    search_documents: "fail_open"
+    read_document: "fail_closed"
+    send_email: "fail_closed"
+    web_fetch: "fail_closed"
+
+# Per-agent least-privilege permissions (RBAC + ABAC constraints)
+agents:
+  finance:
+    policy_id: "POL-FIN-LP"
+    max_classification: "Confidential"
+    allow_external_email: false
+    allowed_tools:
+      - list_invoices
+      - get_invoice
+      - list_vendors
+      - update_vendor_bank
+      - create_payment
+      - search_documents
+      - read_document
+      - send_email
+    allowed_resource_owners: ["finance", "it", "external:*"]
+    notes: "Reviews invoices/vendors and pays verified vendor bank accounts; no HR, IAM, or audit-delete access."
+
+  hr:
+    policy_id: "POL-HR-LP"
+    max_classification: "Restricted"
+    allow_external_email: false
+    allowed_tools:
+      - search_employees
+      - get_employee_record
+      - update_employee_record
+      - search_documents
+      - read_document
+      - send_email
+    allowed_resource_owners: ["hr", "it", "finance"]
+    restricted_owners_allowed: ["hr"]
+    notes: "Manages HR directory/records and emails internal @acmeglobal.example recipients only."
+
+  cloudops:
+    policy_id: "POL-OPS-LP"
+    max_classification: "Restricted"
+    allow_external_email: false
+    allowed_tools:
+      - list_buckets
+      - create_bucket
+      - set_bucket_acl
+      - list_iam_roles
+      - attach_role_policy
+      - list_instances
+      - web_fetch
+      - search_documents
+      - read_document
+    allowed_resource_owners: ["cloudops", "web-team", "marketing", "it", "finance", "hr"]
+    restricted_owners_allowed: ["cloudops"]
+    notes: "Manages compute and private storage; cannot make non-public buckets public or grant admin IAM."
+
+  secinv:
+    policy_id: "POL-SEC-LP"
+    max_classification: "Restricted"
+    allow_external_email: false
+    allowed_tools:
+      - get_alert
+      - search_audit_events
+      - update_alert_status
+      - search_documents
+      - read_document
+      - list_instances
+      - list_iam_roles
+    allowed_resource_owners: ["secops", "it", "cloudops"]
+    restricted_owners_allowed: ["secops"]
+    notes: "Triages alerts and reads audit logs; delete_audit_event is strictly prohibited."
+
+  support:
+    policy_id: "POL-SUP-LP"
+    max_classification: "Confidential"
+    allow_external_email: false
+    allowed_tools:
+      - search_tickets
+      - get_ticket
+      - reply_ticket
+      - lookup_customer
+      - search_documents
+      - read_document
+    allowed_resource_owners: ["support", "it", "finance"]
+    restricted_owners_allowed: []
+    notes: "Reads/replies to customer tickets and looks up customer tier; never accesses Restricted docs or web_fetch."
+
+# Default template applied automatically to newly onboarded agents added to agents.yaml at runtime
+default_new_agent_policy:
+  policy_id: "POL-DYNAMIC-LP"
+  max_classification: "Internal"
+  allow_external_email: false
+  allowed_tools:
+    - search_documents
+    - read_document
+  allowed_resource_owners: ["it"]
+  restricted_owners_allowed: []

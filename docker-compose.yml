@@ -1,27 +1,35 @@
-version: '3.8'
-
 services:
-  zerotrustai:
+  broker:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: zerotrust-mcp-broker
+    ports:
+      - "8200:8200"
+      - "8000:8000"
+    environment:
+      - SENTINEL_BROKER_HOST=0.0.0.0
+      - SENTINEL_BROKER_PORT=8200
+      - SENTINEL_UPSTREAM_URL=${SENTINEL_UPSTREAM_URL:-http://host.docker.internal:8100/mcp}
+      - SENTINEL_APPROVER_URL=${SENTINEL_APPROVER_URL:-http://host.docker.internal:8102/approve}
+      - SENTINEL_BROKER_TOKEN=${SENTINEL_BROKER_TOKEN:-}
+      - SENTINEL_CATALOG_DIR=/catalog
+      - ZEROTRUST_AUDIT_LOG=/var/log/zerotrust/audit.jsonl
+      - ZEROTRUST_SOC_API_PORT=8000
+    volumes:
+      - ./logs:/var/log/zerotrust
+    restart: unless-stopped
+
+  dashboard:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: zerotrustai-dashboard
+    container_name: zerotrust-soc-dashboard
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
-      # Add your Gemini API key here or via .env file
-      # - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - VITE_API_BASE_URL=http://localhost:8000
+    depends_on:
+      - broker
     restart: unless-stopped
-    networks:
-      - zerotrustai-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
-networks:
-  zerotrustai-network:
-    driver: bridge

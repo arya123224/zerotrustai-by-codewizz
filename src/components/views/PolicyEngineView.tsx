@@ -23,8 +23,8 @@ const RESOURCE_LEVELS: ResourceLevel[] = [
 
 const DECISION_CYCLE: DecisionType[] = [
   'ALLOW',
-  'ALLOW_WITH_MONITORING',
-  'STEP_UP_VALIDATION',
+  'MONITOR',
+  'STEP_UP',
   'BLOCK',
 ];
 
@@ -45,7 +45,7 @@ export const PolicyEngineView: React.FC<PolicyEngineViewProps> = ({
     const next = DECISION_CYCLE[(idx + 1) % DECISION_CYCLE.length];
     onUpdatePolicy(rule.id, {
       defaultDecision: next,
-      requireMfaStepUp: next === 'STEP_UP_VALIDATION' || next === 'BLOCK',
+      requireMfaStepUp: next === 'STEP_UP' || next === 'BLOCK',
     });
     setSelectedRuleId(rule.id);
   };

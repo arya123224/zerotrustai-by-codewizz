@@ -75,7 +75,7 @@ export default function App() {
     }
     return (
       scopedEvents.find(
-        (e) => e.decision === 'BLOCK' || e.decision === 'STEP_UP_VALIDATION'
+        (e) => e.decision === 'BLOCK' || e.decision === 'STEP_UP'
       ) ??
       scopedEvents[0] ??
       broker.events[0] ??

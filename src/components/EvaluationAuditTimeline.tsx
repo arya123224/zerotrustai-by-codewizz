@@ -28,29 +28,29 @@ interface EvaluationAuditTimelineProps {
 
 const DECISION_DOT: Record<DecisionType, string> = {
   ALLOW: 'bg-emerald-500',
-  ALLOW_WITH_MONITORING: 'bg-sky-500',
-  STEP_UP_VALIDATION: 'bg-amber-500',
+  MONITOR: 'bg-sky-500',
+  STEP_UP: 'bg-amber-500',
   BLOCK: 'bg-rose-500',
 };
 
 const DECISION_TIME_PILL_DARK: Record<DecisionType, string> = {
   ALLOW: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
-  ALLOW_WITH_MONITORING: 'bg-sky-500/20 text-sky-300 border-sky-500/35',
-  STEP_UP_VALIDATION: 'bg-amber-500/20 text-amber-300 border-amber-500/35',
+  MONITOR: 'bg-sky-500/20 text-sky-300 border-sky-500/35',
+  STEP_UP: 'bg-amber-500/20 text-amber-300 border-amber-500/35',
   BLOCK: 'bg-rose-500/25 text-rose-300 border-rose-500/40',
 };
 
 const DECISION_TIME_PILL_LIGHT: Record<DecisionType, string> = {
   ALLOW: 'bg-[#1F6E4A] text-white border-[#1F6E4A]',
-  ALLOW_WITH_MONITORING: 'bg-[#0369A1] text-white border-[#0369A1]',
-  STEP_UP_VALIDATION: 'bg-[#D97706] text-white border-[#D97706]',
+  MONITOR: 'bg-[#0369A1] text-white border-[#0369A1]',
+  STEP_UP: 'bg-[#D97706] text-white border-[#D97706]',
   BLOCK: 'bg-[#C93B3B] text-white border-[#C93B3B]',
 };
 
 const DECISION_VERB: Record<DecisionType, string> = {
   ALLOW: 'Allow',
-  ALLOW_WITH_MONITORING: 'Monitor',
-  STEP_UP_VALIDATION: 'Step-Up',
+  MONITOR: 'Monitor',
+  STEP_UP: 'Step-Up',
   BLOCK: 'Block',
 };
 

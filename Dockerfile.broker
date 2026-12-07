@@ -1,0 +1,36 @@
+# ZeroTrust AI Inline MCP Security Broker Container (Sentinel Sandbox Contract)
+# Build: docker build -f Dockerfile.broker -t zerotrust-broker .
+# Run:
+#   docker run --rm -p 8200:8200 -p 8000:8000 \
+#     -e SENTINEL_BROKER_TOKEN=<token> \
+#     -e SENTINEL_UPSTREAM_URL=http://<tool-server>:8100/mcp \
+#     -e SENTINEL_APPROVER_URL=http://<tool-server>:8102/approve \
+#     -e SENTINEL_CATALOG_DIR=/catalog -v <catalog>:/catalog:ro \
+#     -v <audit-dir>:/var/log/zerotrust \
+#     zerotrust-broker
+
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PYTHONUNBUFFERED=1
+
+COPY pyproject.toml README.md ./
+COPY zerotrust_broker ./zerotrust_broker
+COPY policies ./policies
+
+RUN uv sync --no-dev && \
+    mkdir -p /var/log/zerotrust
+
+ENV SENTINEL_BROKER_HOST=0.0.0.0 \
+    SENTINEL_BROKER_PORT=8200 \
+    SENTINEL_UPSTREAM_URL=http://host.docker.internal:8100/mcp \
+    SENTINEL_APPROVER_URL=http://host.docker.internal:8102/approve \
+    ZEROTRUST_POLICY_FILE=/app/policies/acme_policy.yaml \
+    ZEROTRUST_AUDIT_LOG=/var/log/zerotrust/audit.jsonl \
+    ZEROTRUST_SOC_API_PORT=8000
+
+EXPOSE 8200 8000
+
+CMD ["uv", "run", "--no-sync", "zerotrust-broker"]

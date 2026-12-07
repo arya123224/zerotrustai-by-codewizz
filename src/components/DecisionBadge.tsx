@@ -21,15 +21,15 @@ const DECISION_META: Record<
       'bg-emerald-50 text-emerald-700 border border-emerald-200',
     dotColor: '#10B981',
   },
-  ALLOW_WITH_MONITORING: {
-    label: 'ALLOW WITH MONITORING',
-    shortLabel: 'MONITORED',
+  MONITOR: {
+    label: 'MONITOR',
+    shortLabel: 'MONITOR',
     darkClass: 'bg-sky-500/12 text-sky-400 border border-sky-500/25',
     lightClass: 'bg-sky-50 text-sky-700 border border-sky-200',
     dotColor: '#38BDF8',
   },
-  STEP_UP_VALIDATION: {
-    label: 'STEP-UP VALIDATION',
+  STEP_UP: {
+    label: 'STEP-UP',
     shortLabel: 'STEP-UP',
     darkClass: 'bg-amber-500/12 text-amber-400 border border-amber-500/25',
     lightClass: 'bg-amber-50 text-amber-700 border border-amber-200',

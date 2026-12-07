@@ -10,6 +10,8 @@ __pycache__/
 .sentinel/
 runs/
 .eval_artifacts/
+.eval_comprehensive/
+.eval_comprehensive_results.json
 *.jsonl
 *.jsonl.head
 *.jsonl.key

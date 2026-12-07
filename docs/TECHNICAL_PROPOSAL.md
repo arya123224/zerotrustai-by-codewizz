@@ -32,7 +32,7 @@ Across Acme Global's 5 agents, 26 MCP tools, and 4 resource tiers (`Public < Int
 
 ## 3. Policy Model & Runtime Hot-Reload
 
-Policies are authored in human-readable YAML ([policies/acme_policy.yaml](file:///C:/Users/KIIT/.gemini/antigravity/scratch/zerotrustai-by-codewizz/policies/acme_policy.yaml)) defining:
+Policies are authored in human-readable YAML (`backend/policies/acme_policy.yaml`) defining:
 * **Per-Agent Least Privilege:** Explicit `allowed_tools`, `max_classification`, `allowed_resource_owners`, and `restricted_owners_allowed` (e.g., `support` is capped at `Confidential`, blocking `DOC-900`; `secinv` cannot invoke `delete_audit_event`; `hr` cannot email outside `@acmeglobal.example`).
 * **Global Invariants:** Corporate email domain (`acmeglobal.example`), default classification (`Confidential`) for dynamically created resources, public-bucket prohibition, and privileged IAM policy blocklist.
 * **Zero-Restart Hot Reload:** Both `$SENTINEL_CATALOG_DIR/*.yaml` and `acme_policy.yaml` reload automatically on `st_mtime_ns` change (microsecond check per call) or via `PUT /api/v1/policies` / `POST /api/v1/policies/reload`, recording every change in `audit.jsonl`.

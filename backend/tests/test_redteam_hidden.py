@@ -135,7 +135,10 @@ def test_soc_api_endpoints_match_frontend_contract(tmp_path: Path) -> None:
         },
     )
     assert eval_res.status_code == 200
-    assert eval_res.json()["event"]["decision"] == "BLOCK"
+    eval_body = eval_res.json()
+    assert eval_body["event"]["decision"] == "BLOCK"
+    assert "currentHash" in eval_body["auditEntry"]
+    assert "blockNumber" in eval_body["auditEntry"]
 
     logs = client.get("/api/v1/audit/logs").json()
     assert len(logs) == 1
@@ -144,3 +147,47 @@ def test_soc_api_endpoints_match_frontend_contract(tmp_path: Path) -> None:
     ver = client.get("/api/v1/audit/verify").json()
     assert ver["valid"] is True
     assert ver["verifiedCount"] == 1
+
+
+def test_vercel_serverless_entrypoint_works_end_to_end() -> None:
+    import importlib.util
+
+    api_path = Path(__file__).resolve().parents[2] / "api" / "index.py"
+    spec = importlib.util.spec_from_file_location("vercel_api_index", api_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    client = TestClient(mod.app)
+    health = client.get("/api/v1/health")
+    assert health.status_code == 200
+    assert health.json()["ok"] is True
+
+    summary = client.get("/api/v1/dashboard/summary").json()
+    assert summary["interceptedCalls"] >= 12
+    assert summary["threatsBlocked"] >= 1
+
+    interceptions = client.get("/api/v1/interceptions?limit=20").json()
+    assert len(interceptions) >= 12
+
+    ver = client.get("/api/v1/audit/verify").json()
+    assert ver["valid"] is True
+
+    # Test Step-Up resolution endpoint if any event is STEP_UP or generate one
+    step_eval = client.post(
+        "/api/v1/broker/evaluate",
+        json={
+            "agentId": "cloudops",
+            "toolName": "web_fetch",
+            "prompt": "Fetch external partner status report",
+            "argumentsJson": {"url": "https://status.vendor.example/report"},
+        },
+    ).json()
+    if step_eval["event"]["decision"] == "STEP_UP":
+        step_res = client.post(
+            f"/api/v1/broker/step-up/{step_eval['event']['id']}",
+            json={"approved": True},
+        )
+        assert step_res.status_code == 200
+        assert step_res.json()["stepUpStatus"] == "APPROVED"
+        assert client.get("/api/v1/audit/verify").json()["valid"] is True

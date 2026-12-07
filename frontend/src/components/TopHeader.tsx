@@ -85,7 +85,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </button>
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <h1
                 className={`text-lg sm:text-xl font-semibold tracking-tight whitespace-nowrap ${
                   isLight ? 'text-[#181A18]' : 'text-[#F8FAFC]'

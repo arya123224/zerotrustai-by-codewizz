@@ -10,11 +10,28 @@ import type {
   ToolCallEvent,
 } from '../types/broker';
 
-export const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+function resolveDefaultApiBase(): string {
+  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (configured) return configured;
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    // Deployed host (e.g. Vercel): use same-origin /api/v1/* serverless endpoint
+    return '';
+  }
+  return 'http://localhost:8000';
+}
+
+export const API_BASE = resolveDefaultApiBase();
 
 export function getBrokerWebSocketUrl(baseUrl: string = API_BASE): string {
   const normalized = baseUrl.replace(/\/+$/, '');
+  if (!normalized && typeof window !== 'undefined') {
+    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProto}//${window.location.host}/ws/interceptions`;
+  }
   if (normalized.startsWith('https://')) {
     return `${normalized.replace(/^https:\/\//, 'wss://')}/ws/interceptions`;
   }
@@ -50,6 +67,14 @@ async function requestJson<T>(
 }
 
 export const brokerApi = {
+  fetchHealth(baseUrl?: string) {
+    return requestJson<{ ok: boolean; mode?: string; policy_version?: string }>(
+      '/api/v1/health',
+      {},
+      baseUrl
+    );
+  },
+
   fetchDashboardSummary(timeframe: TimeframeKey, baseUrl?: string) {
     return requestJson<DashboardSummary>(
       `/api/v1/dashboard/summary?timeframe=${encodeURIComponent(timeframe)}`,

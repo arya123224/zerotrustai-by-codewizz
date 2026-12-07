@@ -69,13 +69,21 @@ class PolicyManager:
             return dict(self._policy)
 
     def save_policy(self, new_policy: dict[str, Any]) -> None:
-        """Persist updated policy YAML to disk and immediately hot-reload."""
+        """Persist updated policy YAML to disk and immediately hot-reload (with /tmp fallback on read-only FS)."""
         with self._lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("w", encoding="utf-8") as fh:
-                yaml.safe_dump(new_policy, fh, sort_keys=False, allow_unicode=True)
+            target = self.path
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("w", encoding="utf-8") as fh:
+                    yaml.safe_dump(new_policy, fh, sort_keys=False, allow_unicode=True)
+            except OSError:
+                target = Path("/tmp/zerotrust_runtime_policy.yaml")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("w", encoding="utf-8") as fh:
+                    yaml.safe_dump(new_policy, fh, sort_keys=False, allow_unicode=True)
+                self.path = target
             self._policy = new_policy
-            self._mtime_ns = self.path.stat().st_mtime_ns
+            self._mtime_ns = target.stat().st_mtime_ns
 
     def get_agent_policy(self, agent_id: str) -> dict[str, Any]:
         pol = self.get_policy()

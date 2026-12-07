@@ -348,7 +348,7 @@ export const SettingsView: React.FC<{
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onChangeApiBaseUrl(draftUrl.trim() || 'http://localhost:8000');
+    onChangeApiBaseUrl(draftUrl.trim());
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -378,15 +378,38 @@ export const SettingsView: React.FC<{
             htmlFor="api-base-input"
             className="block text-xs font-medium text-[#94A3B8] mb-1.5"
           >
-            FastAPI Broker Base URL (VITE_API_BASE_URL)
+            FastAPI Broker Base URL (leave empty for same-origin /api)
           </label>
           <input
             id="api-base-input"
-            type="url"
+            type="text"
             value={draftUrl}
+            placeholder="Same-origin (/api) or http://localhost:8000"
             onChange={(e) => setDraftUrl(e.target.value)}
             className="w-full rounded-lg bg-[#080A0C] border border-[#1E2429] px-3 py-2 text-xs font-mono text-[#F8FAFC] focus:outline-none focus:border-cyan-400"
           />
+          <div className="flex flex-wrap gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftUrl('');
+                onChangeApiBaseUrl('');
+              }}
+              className="px-2.5 py-1 rounded-md bg-[#0C0F12] border border-[#1E2429] hover:border-cyan-500/40 text-[11px] text-slate-300"
+            >
+              Use Same-Origin (/api)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftUrl('http://localhost:8000');
+                onChangeApiBaseUrl('http://localhost:8000');
+              }}
+              className="px-2.5 py-1 rounded-md bg-[#0C0F12] border border-[#1E2429] hover:border-cyan-500/40 text-[11px] text-slate-300"
+            >
+              Use Localhost (:8000)
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-between rounded-xl bg-[#0C0F12] border border-[#1E2429] p-4">

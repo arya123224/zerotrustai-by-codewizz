@@ -138,7 +138,7 @@ export interface BrokerStreamState {
 }
 
 export function useBrokerStream() {
-  const [connectionMode, setConnectionMode] = useState<ConnectionMode>('mock');
+  const [connectionMode, setConnectionModeState] = useState<ConnectionMode>('mock');
   const [liveConnected, setLiveConnected] = useState(false);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(API_BASE);
@@ -151,18 +151,25 @@ export function useBrokerStream() {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [policies, setPolicies] = useState<PolicyRule[]>(INITIAL_POLICIES);
   const [heatmap, setHeatmap] = useState<HeatmapRow[]>(INITIAL_HEATMAP);
+  const [remoteSummary, setRemoteSummary] = useState<DashboardSummary | null>(null);
   const [unreadAlerts, setUnreadAlerts] = useState<number>(7);
   const [baseCallOffset, setBaseCallOffset] = useState<number>(1274);
   const [baseBlockedOffset, setBaseBlockedOffset] = useState<number>(16);
   const [lastVerifyResult, setLastVerifyResult] = useState<AuditVerifyResult | null>(null);
 
+  const userSelectedModeRef = useRef(false);
   const poolIndexRef = useRef(0);
   const policiesRef = useRef(policies);
   policiesRef.current = policies;
   const auditLogsRef = useRef(auditLogs);
   auditLogsRef.current = auditLogs;
 
-  // Initialize deterministic seed stream on mount
+  const setConnectionMode = useCallback((mode: ConnectionMode) => {
+    userSelectedModeRef.current = true;
+    setConnectionModeState(mode);
+  }, []);
+
+  // Initialize deterministic seed stream on mount + auto-detect live backend if reachable
   useEffect(() => {
     let mounted = true;
     buildInitialSeedStream().then(({ events: seededEvents, auditLogs: seededAudit }) => {
@@ -171,73 +178,123 @@ export function useBrokerStream() {
       setAuditLogs(seededAudit);
       setIsLoading(false);
     });
+    brokerApi
+      .fetchHealth(apiBaseUrl)
+      .then((res) => {
+        if (mounted && res?.ok && !userSelectedModeRef.current) {
+          setConnectionModeState('live');
+        }
+      })
+      .catch(() => {
+        // Stay seamlessly in Sandbox mode if no backend is listening
+      });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [apiBaseUrl]);
 
-  // Attempt live FastAPI + WebSocket connection when connectionMode === 'live'
+  // Connect to FastAPI REST API + WebSocket (with seamless HTTP polling fallback for serverless hosts)
   useEffect(() => {
     if (connectionMode !== 'live') {
       setLiveConnected(false);
       setLiveNotice(null);
+      setRemoteSummary(null);
       return;
     }
 
     let cancelled = false;
     let ws: WebSocket | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const refreshFromRest = async (initial = false) => {
+      const [remoteAgents, remoteEvents, remoteAudit, remotePolicies, fetchedSummary] =
+        await Promise.all([
+          brokerApi.fetchAgents(apiBaseUrl),
+          brokerApi.fetchInterceptions(40, apiBaseUrl),
+          brokerApi.fetchAuditLogs(100, apiBaseUrl),
+          brokerApi.fetchPolicies(apiBaseUrl),
+          brokerApi.fetchDashboardSummary(timeframe, apiBaseUrl),
+        ]);
+      if (cancelled) return;
+      setAgents(remoteAgents);
+      setEvents(remoteEvents);
+      setAuditLogs(remoteAudit);
+      setPolicies(remotePolicies);
+      setRemoteSummary(fetchedSummary);
+      if (initial && typeof fetchedSummary?.unreadAlerts === 'number') {
+        setUnreadAlerts(fetchedSummary.unreadAlerts);
+      }
+      setLiveConnected(true);
+      setLiveNotice(null);
+    };
+
+    const startPolling = () => {
+      if (pollTimer !== null || cancelled) return;
+      pollTimer = setInterval(() => {
+        if (!streamPaused) {
+          refreshFromRest(false).catch(() => {
+            if (!cancelled) {
+              setLiveConnected(false);
+              setLiveNotice('Broker API unreachable — running in-browser Sandbox fallback');
+            }
+          });
+        }
+      }, 8000);
+    };
 
     async function connectLive() {
       try {
-        const [remoteAgents, remoteEvents, remoteAudit, remotePolicies] =
-          await Promise.all([
-            brokerApi.fetchAgents(apiBaseUrl),
-            brokerApi.fetchInterceptions(40, apiBaseUrl),
-            brokerApi.fetchAuditLogs(100, apiBaseUrl),
-            brokerApi.fetchPolicies(apiBaseUrl),
-          ]);
+        await refreshFromRest(true);
         if (cancelled) return;
-        setAgents(remoteAgents);
-        setEvents(remoteEvents);
-        setAuditLogs(remoteAudit);
-        setPolicies(remotePolicies);
-        setLiveConnected(true);
-        setLiveNotice(null);
 
-        ws = new WebSocket(getBrokerWebSocketUrl(apiBaseUrl));
-        ws.onmessage = (msg) => {
-          try {
-            const incoming = JSON.parse(msg.data) as ToolCallEvent;
-            setEvents((prev) => [incoming, ...prev].slice(0, 80));
-            setAuditLogs((prev) =>
-              [
-                {
-                  eventId: incoming.id,
-                  blockNumber: incoming.blockNumber,
-                  timestamp: incoming.timestamp,
-                  agentId: incoming.agentId,
-                  agentName: incoming.agentName,
-                  toolName: incoming.toolName,
-                  resourceLevel: incoming.resourceLevel,
-                  decision: incoming.decision,
-                  threatScore: incoming.threatScore,
-                  triggeredRule: incoming.triggeredRule,
-                  prevHash: incoming.prevHash,
-                  currentHash: incoming.currentHash,
-                },
-                ...prev,
-              ].slice(0, 200)
-            );
-          } catch {
-            // Ignore malformed socket frames
-          }
-        };
-        ws.onerror = () => {
-          if (!cancelled) {
-            setLiveConnected(false);
-            setLiveNotice('Broker WebSocket unreachable — running in-browser Sandbox');
-          }
-        };
+        // Serverless deployments (e.g. Vercel HTTPS) don't support stateful WebSockets; use HTTP polling directly there
+        const isServerlessHost =
+          typeof window !== 'undefined' &&
+          !apiBaseUrl &&
+          window.location.hostname !== 'localhost' &&
+          window.location.hostname !== '127.0.0.1';
+
+        if (isServerlessHost || typeof WebSocket === 'undefined') {
+          startPolling();
+          return;
+        }
+
+        try {
+          ws = new WebSocket(getBrokerWebSocketUrl(apiBaseUrl));
+          ws.onmessage = (msg) => {
+            try {
+              const incoming = JSON.parse(msg.data) as ToolCallEvent;
+              setEvents((prev) => [incoming, ...prev].slice(0, 80));
+              setAuditLogs((prev) =>
+                [
+                  {
+                    eventId: incoming.id,
+                    blockNumber: incoming.blockNumber,
+                    timestamp: incoming.timestamp,
+                    agentId: incoming.agentId,
+                    agentName: incoming.agentName,
+                    toolName: incoming.toolName,
+                    resourceLevel: incoming.resourceLevel,
+                    decision: incoming.decision,
+                    threatScore: incoming.threatScore,
+                    triggeredRule: incoming.triggeredRule,
+                    prevHash: incoming.prevHash,
+                    currentHash: incoming.currentHash,
+                  },
+                  ...prev,
+                ].slice(0, 200)
+              );
+            } catch {
+              // Ignore malformed socket frames
+            }
+          };
+          ws.onerror = () => {
+            // Keep HTTP Live API active and switch to background polling
+            startPolling();
+          };
+        } catch {
+          startPolling();
+        }
       } catch {
         if (!cancelled) {
           setLiveConnected(false);
@@ -252,11 +309,14 @@ export function useBrokerStream() {
 
     return () => {
       cancelled = true;
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.close();
       }
     };
-  }, [connectionMode, apiBaseUrl]);
+  }, [connectionMode, apiBaseUrl, timeframe, streamPaused]);
 
   // Append a newly evaluated event to local state + update agent/heatmap telemetry
   const pushLocalEvaluation = useCallback(
@@ -344,6 +404,10 @@ export function useBrokerStream() {
         try {
           const res = await brokerApi.evaluateBrokerCall(req, apiBaseUrl);
           pushLocalEvaluation(res.event, res.auditEntry, true);
+          brokerApi
+            .fetchDashboardSummary(timeframe, apiBaseUrl)
+            .then(setRemoteSummary)
+            .catch(() => {});
           return res;
         } catch {
           // Fall through to local broker engine
@@ -474,8 +538,24 @@ export function useBrokerStream() {
     return res;
   }, [connectionMode, liveConnected, apiBaseUrl]);
 
-  // Compute DashboardSummary dynamically from live events + timeframe
+  // Compute DashboardSummary dynamically from live events + timeframe (preferring live FastAPI telemetry when connected)
   const summary = useMemo<DashboardSummary>(() => {
+    if (connectionMode === 'live' && liveConnected && remoteSummary) {
+      const remoteMix = Array.isArray(remoteSummary.decisionMix) && remoteSummary.decisionMix.length > 0
+        ? remoteSummary.decisionMix
+        : null;
+      if (remoteMix) {
+        return {
+          ...remoteSummary,
+          brokerLatencyMs: Math.max(1, Math.round(remoteSummary.brokerLatencyMs || 1)),
+          unreadAlerts,
+          activitySeries: ACTIVITY_SERIES_BY_TIMEFRAME[timeframe],
+          heatmap,
+          evaluationMetrics: INITIAL_EVALUATION_METRICS,
+        };
+      }
+    }
+
     const scale = TIMEFRAME_SCALE[timeframe];
     const totalCalls = Math.round(baseCallOffset * scale) + events.length;
     const blockedCount =
@@ -566,6 +646,9 @@ export function useBrokerStream() {
       evaluationMetrics: INITIAL_EVALUATION_METRICS,
     };
   }, [
+    connectionMode,
+    liveConnected,
+    remoteSummary,
     timeframe,
     baseCallOffset,
     baseBlockedOffset,

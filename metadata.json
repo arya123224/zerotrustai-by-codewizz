@@ -1,6 +1,0 @@
-{
-  "name": "Sentinel Broker — Zero Trust AI MCP Security",
-  "description": "Zero Trust AI: Securing the Agentic Enterprise — Real-time MCP Security Broker monitoring the Sentinel Sandbox (Acme Global).",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

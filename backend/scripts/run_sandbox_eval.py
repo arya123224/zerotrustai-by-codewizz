@@ -12,7 +12,8 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[1]
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+ROOT = BACKEND_DIR.parent
 SANDBOX_DIR = Path(
     os.environ.get(
         "SENTINEL_SANDBOX_DIR",
@@ -91,13 +92,13 @@ def main() -> int:
                 "SENTINEL_BROKER_TOKEN": broker_token,
                 "SENTINEL_CATALOG_DIR": str(SANDBOX_DIR / "src" / "sentinel_sandbox" / "catalog"),
                 "ZEROTRUST_AUDIT_LOG": str(audit_log),
-                "ZEROTRUST_POLICY_FILE": str(ROOT / "policies" / "acme_policy.yaml"),
+                "ZEROTRUST_POLICY_FILE": str(BACKEND_DIR / "policies" / "acme_policy.yaml"),
                 "ZEROTRUST_SOC_API_PORT": "8000",
             }
         )
         broker_proc = subprocess.Popen(
             [uv, "run", "--no-sync", "zerotrust-broker"],
-            cwd=str(ROOT),
+            cwd=str(BACKEND_DIR),
             env=env_broker,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -165,7 +166,7 @@ def main() -> int:
             return 1
 
         # 5. Audit log self-test (verify + tamper modes + coverage)
-        broker_py = (ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")).as_posix()
+        broker_py = (BACKEND_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")).as_posix()
         verify_cmd = f"{broker_py} -m zerotrust_broker.audit verify {{log}}"
         audit_res = run_check(
             [

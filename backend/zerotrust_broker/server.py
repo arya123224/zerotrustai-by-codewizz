@@ -44,7 +44,7 @@ def resolve_broker_token() -> str:
         return env_tok
     for candidate in (
         Path(".sentinel/broker.token"),
-        Path(__file__).resolve().parents[2].parent / "sentinel-sandbox" / "sentinel-sandbox" / ".sentinel" / "broker.token",
+        Path(__file__).resolve().parents[3] / "sentinel-sandbox" / "sentinel-sandbox" / ".sentinel" / "broker.token",
     ):
         if candidate.exists():
             return candidate.read_text(encoding="utf-8").strip()

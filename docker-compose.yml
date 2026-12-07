@@ -22,7 +22,7 @@ services:
 
   dashboard:
     build:
-      context: .
+      context: ./frontend
       dockerfile: Dockerfile
     container_name: zerotrust-soc-dashboard
     ports:

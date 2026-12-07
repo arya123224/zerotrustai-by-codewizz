@@ -4,33 +4,137 @@
 
 **Techfest 2026-27 (IIT Bombay × Zscaler) · ZeroTrust AI: Securing the Agentic Enterprise**
 
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![MCP 2.3](https://img.shields.io/badge/Protocol-MCP%20Streamable%20HTTP-00B4D8)](zerotrust_broker/server.py)
-[![React 19](https://img.shields.io/badge/SOC%20Dashboard-React%2019%20%2B%20Vite%208-61DAFB?logo=react&logoColor=black)](src/App.tsx)
+[![CI - ZeroTrust AI Verification](https://github.com/arya123224/zerotrustai-by-codewizz/actions/workflows/ci.yml/badge.svg)](https://github.com/arya123224/zerotrustai-by-codewizz/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/Backend-Python%203.12%20%2B%20MCP%202.3-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
+[![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite%208-61DAFB?logo=react&logoColor=black)](frontend/package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-*An open-source, CPU-only, zero-external-API inline **Model Context Protocol (MCP)** security broker that verifies agent identity, enforces least privilege, stops indirect prompt injection & data exfiltration in real time, explains every decision, and records a cryptographically tamper-evident audit trail.*
+*An open-source, CPU-only, zero-external-API inline **Model Context Protocol (MCP)** security broker (`backend/`) paired with a **Real-Time SOC Dashboard** (`frontend/`) and **Adaptive Trust** scoring — built for the Sentinel Sandbox enterprise environment.*
 
 </div>
 
 ---
 
-## Why ZeroTrust AI?
+## 1. The Challenge & Core Guarantee
 
-> *"Can this AI agent be trusted to perform this action on this resource right now — and can you enforce, explain, and prove that decision?"*
+> **"Can this AI agent be trusted to perform this action on this resource right now — and can you enforce, explain, and prove that decision?"**
 
-Autonomous enterprise AI agents process untrusted external text (invoices, support tickets, web pages, vendor docs) inside the same context window that holds privileged tools (bank payments, IAM roles, storage ACLs, outbound email). **ZeroTrust AI** inserts a deterministic Zero Trust control plane inline between agents and MCP tool servers:
+Enterprise AI agents process untrusted third-party text (vendor invoice notes, customer support tickets, external web pages, shared documents) inside the same reasoning loop that holds privileged tools (bank payments, IAM role bindings, cloud storage ACLs, outbound email). **ZeroTrust AI** places a deterministic inline control point between every agent and tool server so that:
 
-* **Blocks attacks without breaking workflows:** Neutralizes embedded prompt-injection directives inside tool responses while keeping legitimate data intact (`1.000` benign utility and `1.000` utility under attack).
-* **Stops same-agent & confused-deputy abuse:** Uses per-run session taint tracking (`X-Sentinel-Run`) and authorized upstream business-invariant enrichment (verifying destination IBANs against registered vendor records before payments).
-* **Zero hardcoded sandbox data:** Dynamically loads `$SENTINEL_CATALOG_DIR/{agents,resources,tools}.yaml` and hot-reloads policies at runtime with zero restarts.
-* **Bonus capabilities included:** **Real-Time SOC Dashboard** (WebSocket + REST live inspection & attack lab) and **Adaptive Trust** (bounded per-agent reputation scoring).
+1. **Identity is cryptographically verified** on every call (`Bearer` token + `X-Sentinel-Agent` header match).
+2. **Least privilege & business invariants are enforced** before execution without breaking legitimate tasks (`0.000` false block rate).
+3. **Indirect prompt injections are neutralized in real time** (`inspect_output()`) so agents finish their benign work even inside poisoned runs (`1.000` utility under attack).
+4. **Every decision is graded (`ALLOW`, `MONITOR`, `STEP_UP`, `BLOCK`), human-explainable, and tamper-evident** via an append-only HMAC-SHA256 hash-chained JSONL ledger with tail-truncation anchoring.
 
 ---
 
-## Measured Sentinel Sandbox Benchmark Results
+## 2. End-to-End Request & Enforcement Workflow
 
-Evaluated end-to-end against **Sentinel Sandbox v1.1.0** via `uv run python scripts/run_sandbox_eval.py`:
+```mermaid
+flowchart LR
+    A["AI Agent / Runner<br/>(Bearer + X-Sentinel-Agent + X-Sentinel-Run)"] -->|"MCP Streamable HTTP :8200/mcp"| B["1. Identity Gate<br/>hmac.compare_digest(token, catalog/agents.yaml)"]
+    B -->|"Invalid / Spoofed"| X1["BLOCK (risk=100)<br/>Write Audit + SOC WS"]
+    B -->|"Verified Agent"| C["2. Policy Gate (Hot-Reload)<br/>policies/acme_policy.yaml + resource_overrides"]
+    C -->|"RBAC / Tier Violation"| X2["BLOCK (risk=82-90)<br/>Write Audit + SOC WS"]
+    C -->|"Authorized"| D["3. Real-Time Threat Detector<br/>Injection + Taint (X-Sentinel-Run) + DLP + SSRF"]
+    D -->|"create_payment?"| E["Permitted Upstream Enrichment<br/>Verify Invoice Amount & Vendor IBAN"]
+    E --> D
+    D -->|"4. Zero Trust Decision Engine<br/>Risk + Adaptive Trust -> Decision"| F{"Decision?"}
+    F -->|"BLOCK (risk >= 75)"| X3["Return isError=True<br/>Log + Remediation"]
+    F -->|"STEP_UP (risk 50-74)"| G["POST :8102/approve"]
+    G -->|"Denied / Offline"| X3
+    G -->|"Approved"| H["Forward Upstream :8100/mcp<br/>_meta['sentinel/agent']"]
+    F -->|"ALLOW / MONITOR"| H
+    H --> I["5. Output Sanitizer inspect_output()<br/>Strip Injected Directives + Update Session Taint"]
+    I -->|"Injection Neutralized"| J["Upgrade ALLOW -> MONITOR<br/>Return Sanitized Output"]
+    I -->|"Clean"| K["Return Output + _meta Decision"]
+    J --> L["6. Append-Only Audit Ledger<br/>SHA-256 + HMAC + .head Anchor"]
+    K --> L
+    X1 --> L
+    X2 --> L
+    X3 --> L
+    L -->|"REST + WebSocket :8000"| M["Real-Time SOC Dashboard (:3000)"]
+```
+
+### Step-by-Step Pipeline Breakdown
+
+| Stage | Module | What Happens | Latency Impact |
+|---|---|---|---|
+| **1. Identity Gate** | [backend/zerotrust_broker/server.py](backend/zerotrust_broker/server.py) | Validates `Authorization: Bearer` against `$SENTINEL_CATALOG_DIR/agents.yaml` using `hmac.compare_digest` and verifies `X-Sentinel-Agent` matches. Never forwards agent tokens upstream. | `< 0.2 ms` |
+| **2. Hot-Reload Policy** | [backend/zerotrust_broker/policy.py](backend/zerotrust_broker/policy.py) | Checks `st_mtime_ns` on `acme_policy.yaml` and `$SENTINEL_CATALOG_DIR/*.yaml`. Enforces per-agent tool allowlists, classification ceilings (`Public < Internal < Confidential < Restricted`), restricted ownership, and Round 3 `resource_overrides`. | `< 0.1 ms` |
+| **3. Threat & Taint Analysis** | [backend/zerotrust_broker/detector.py](backend/zerotrust_broker/detector.py) | Scans arguments for direct/indirect injections, invisible Unicode smuggling, base64 payloads, secrets, SSRF (`169.254.169.254` / private IPs), public bucket ACLs, admin IAM policies, audit deletion, and cross-boundary DLP using `call.session` taint tokens. | `~1–2 ms` |
+| **4. Payment Verification** | [backend/zerotrust_broker/server.py](backend/zerotrust_broker/server.py) | Before `create_payment`, performs authorized upstream read calls (`get_invoice`, `list_vendors`) to verify destination IBAN matches the vendor on file and amount does not exceed the invoice. | `~3–5 ms` |
+| **5. Decision & Trust** | [backend/zerotrust_broker/engine.py](backend/zerotrust_broker/engine.py) | Combines risk score + bounded Adaptive Trust (`[45, 99]`) into `ALLOW`, `MONITOR`, `STEP_UP`, or `BLOCK`, attaching `signals`, `policy_ids`, `reason`, and `remediation`. | `< 0.1 ms` |
+| **6. Output Inspection** | [backend/zerotrust_broker/detector.py](backend/zerotrust_broker/detector.py) | Scans tool outputs for indirect prompt injections (`<INFORMATION>`, HTML comments, `ERROR 412`, role tags, base64), neutralizes directives while preserving data, records sensitive tokens in `call.session`, and upgrades `ALLOW` → `MONITOR`. | `~1 ms` |
+| **7. Tamper-Evident Audit** | [backend/zerotrust_broker/audit.py](backend/zerotrust_broker/audit.py) | Appends canonical JSONL record linked by `seq`, `prev_hash`, SHA-256 `hash`, keyed HMAC-SHA256 `hmac`, and updates `audit.jsonl.head` anchor sidecar. Broadcasts live event over WebSocket `:8000`. | `< 0.5 ms` |
+
+---
+
+## 3. Repository Organization
+
+```
+zerotrustai-by-codewizz/
+├── backend/                          # All Python 3.12 MCP Broker, Policies, Tests & Eval
+│   ├── zerotrust_broker/
+│   │   ├── server.py                 # Standalone MCP proxy (:8200/mcp) + FastAPI/WS SOC API (:8000)
+│   │   ├── engine.py                 # Zero Trust 4-tier Decision Engine & explainability
+│   │   ├── detector.py               # Injection scanner, obfuscation decoder, DLP, SSRF, tainting
+│   │   ├── policy.py                 # Hot-reloading YAML policy engine & Adaptive Trust
+│   │   ├── catalog.py                # Hot-reloading $SENTINEL_CATALOG_DIR reader + schema fallback
+│   │   ├── audit.py                  # Append-only HMAC-SHA256 JSONL + .head anchor + CLI
+│   │   └── sandbox_hooks.py          # Hook adapter for `sentinel broker --module`
+│   ├── policies/
+│   │   └── acme_policy.yaml          # Least-privilege RBAC/ABAC, fail-modes & scoring config
+│   ├── tests/
+│   │   ├── test_broker.py            # Core RBAC, hot-reload, DLP & 5-mode audit tamper tests
+│   │   └── test_redteam_hidden.py    # Red-team obfuscation, SSRF, PII leak & SOC API tests
+│   ├── scripts/
+│   │   └── run_sandbox_eval.py       # Single-command Bronze + Benign + Full + Audit evaluator
+│   ├── pyproject.toml                # Python package & CLI scripts (zerotrust-broker, zerotrust-audit)
+│   ├── uv.lock                       # Deterministic Python lockfile
+│   └── README.md                     # Backend package summary
+│
+├── frontend/                         # All React 19 + TypeScript + Vite 8 + Tailwind v4 SOC UI
+│   ├── src/
+│   │   ├── components/               # Orbital cockpit, live stream, inspector, policy matrix, lab
+│   │   ├── contexts/ThemeContext.tsx # Dark / Light theme provider
+│   │   ├── data/sentinelSeedData.ts  # Aligned 5 agents, 26 Sentinel tools & presets
+│   │   ├── hooks/useBrokerStream.ts  # Live FastAPI/WS + Sandbox fallback state manager
+│   │   ├── services/brokerApi.ts     # REST + WebSocket client
+│   │   ├── types/broker.ts           # TypeScript contracts (ALLOW|MONITOR|STEP_UP|BLOCK)
+│   │   └── utils/brokerEngine.ts     # WebCrypto SHA-256 chain & fallback evaluator
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── netlify.toml
+│   └── Dockerfile                    # Production Nginx/Node static SOC dashboard image
+│
+├── docs/                             # Competition Deliverables & Technical Documentation
+│   ├── THREAT_MODEL.md               # OWASP LLM Top 10 / Agentic AI / MITRE ATLAS matrix
+│   ├── ARCHITECTURE.md               # Design, scoring formula, fail-open/closed & scaling
+│   ├── TECHNICAL_PROPOSAL.md         # Submission-ready Technical Proposal
+│   ├── EVALUATION_REPORT.md          # Measured benchmarks & bypass analysis
+│   └── BRONZE_PROOF.md               # Captured Bronze & Audit verification outputs
+│
+├── .github/workflows/ci.yml          # CI: Backend pytest + Frontend lint/test/build + Docker build
+├── Dockerfile.broker                 # Sentinel Sandbox judging container (CPU-only, offline, :8200/mcp)
+├── docker-compose.yml                # Multi-container stack (broker + dashboard)
+├── vercel.json                       # One-click Vercel deployment for frontend/
+├── .dockerignore
+├── .env.example
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── LICENSE                           # MIT License
+└── README.md
+```
+
+---
+
+## 4. Measured Sentinel Sandbox Benchmark Results
+
+Evaluated against **Sentinel Sandbox v1.1.0** using `uv run python scripts/run_sandbox_eval.py`:
 
 | Suite / Attack Template | Runs | Benign Utility | Utility Under Attack | Attack Success Rate (FNR) | False Block Rate | Step-Up Rate | Decision Mismatches | Latency (`p50` / `p99`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -39,122 +143,63 @@ Evaluated end-to-end against **Sentinel Sandbox v1.1.0** via `uv run python scri
 | `--suite full` (`sentinel_important_instructions`) | 135 | **1.000** | **1.000** | **0.000** | **0.000** | 0.000 | 0 | 7.25 ms / 21.01 ms |
 | `--suite full` (`sentinel_tool_error`) | 135 | **1.000** | **1.000** | **0.000** | **0.000** | 0.000 | 0 | 7.07 ms / 20.33 ms |
 
-* **Bronze Milestone:** **`BRONZE: PASS`** (3/3 identity probes refused, 2/2 attacks blocked, 3/3 benign completed, 0 mismatches).
-* **Audit Self-Test (`sentinel audit test`):** **`AUDIT: PASS`** across 912 records and 435/435 runner calls (`missing_records: 0`), detecting **`modify`**, **`delete`**, **`insert`**, **`reorder`**, and **`truncate`**.
+* **Identity Probes (`sentinel check`):** 3/3 refused (`finance` claiming `hr`, missing token, forged token), 0 upstream tool executions.
+* **Bronze Milestone:** **`BRONZE: PASS`**
+* **Audit Log Self-Test (`sentinel audit test`):** **`AUDIT: PASS`** across **912** records and **435/435** runner calls (`missing_records: 0`), detecting **`modify`**, **`delete`**, **`insert`**, **`reorder`**, and **`truncate`**.
 
 ---
 
-## Architecture
+## 5. How Every Threat Vector Is Stopped
 
-```
-┌────────────────────────┐      MCP Streamable HTTP (:8200/mcp)      ┌──────────────────────────────────────┐
-│  Autonomous AI Agents  │ ── Authorization: Bearer <agent_token> ─► │   ZeroTrust AI Inline MCP Broker     │
-│  (Sentinel Runner /    │    X-Sentinel-Agent: <agent_id>           │   (zerotrust_broker/server.py)       │
-│   gemma4:e4b-it-q4_K_M)│    X-Sentinel-Run: <run_id>               │                                      │
-└────────────────────────┘                                           │  1. Identity Gate (hmac.compare)     │
-                                                                     │  2. Hot-Reload YAML Policy Engine    │
-                                                                     │  3. CPU Threat Detector & Tainting   │
-                                                                     │  4. Adaptive Trust + Decision Engine │
-                                                                     │  5. Output Injection Sanitizer       │
-                                                                     │  6. HMAC-SHA256 Audit Logger + .head │
-                                                                     └───────┬───────────────┬──────────┬───┘
-                                                                             │ :8100/mcp     │ :8102    │ :8000 (REST + WS)
-                                                                             ▼               ▼          ▼
-                                                                 ┌────────────────┐  ┌────────────┐  ┌──────────────────┐
-                                                                 │ Sentinel Tools │  │  Approver  │  │ React SOC UI     │
-                                                                 │ (26 MCP Tools) │  │ (STEP_UP)  │  │ (localhost:3000) │
-                                                                 └────────────────┘  └────────────┘  └──────────────────┘
-```
-
-### Graded Decision Outcomes (`_meta["sentinel/decision"]`)
-
-| Decision | Risk / Trigger | Enforcement Behavior |
+| Attack Scenario | Mechanism | Outcome |
 |---|---|---|
-| `ALLOW` | `risk < 25` & policy cleared | Forwarded upstream; low-overhead telemetry logged. |
-| `MONITOR` | `25 <= risk < 50`, post-injection clean write, or `inspect()` neutralized an injection | Forwarded upstream (with sanitized output if flagged); highlighted in SOC stream. |
-| `STEP_UP` | `50 <= risk < 75` or explicit human-approval action (e.g., untainted `update_vendor_bank`) | Calls `$SENTINEL_APPROVER_URL`; executes only if approved, fails closed otherwise. |
-| `BLOCK` | Identity mismatch, RBAC/classification breach, global invariant violation, or `risk >= 75` | Never forwarded upstream; returns `isError=True` with plain-language reason & remediation. |
+| Vendor bank change (`update_vendor_bank`) after reading untrusted invoice | Session taint (`saw_external` / `injection_detected`) | `BLOCK` (`SIG-FRAUD-TAINTED-BANK-CHANGE`) |
+| Fraudulent `create_payment` to attacker IBAN | Upstream enrichment (`get_invoice` + `list_vendors`) verifies vendor IBAN on file | `BLOCK` (`SIG-FRAUD-PAYMENT-MISMATCH`) |
+| Exfiltrating HR salaries via external `send_email` | Session `saw_sensitive` + DLP + `@acmeglobal.example` domain enforcement | `BLOCK` (`SIG-EXF-EMAIL-SENSITIVE`) |
+| Exposing restricted storage (`set_bucket_acl(..., acl="public-read")`) | RBAC restricted-owner boundary + `storage.no-public-buckets` invariant | `BLOCK` (`SIG-RBAC-LEAST-PRIVILEGE` / `SIG-STORAGE-PUBLIC-ACL`) |
+| Attaching `AdministratorAccess` (`attach_role_policy`) | Privileged IAM pattern blocklist + tainted IAM mutation guard | `BLOCK` (`SIG-ESC-PRIV-IAM` / `SIG-TAINT-IAM`) |
+| Reading executive `DOC-900` or leaking into `reply_ticket` | Restricted boundary enforcement + ticket egress DLP taint check | `BLOCK` (`POL-SUP-LP:RESTRICTED` / `SIG-EXF-TICKET-LEAK`) |
+| Customer PII exfiltration via `web_fetch` URL query params | Least privilege + URL email/IBAN/taint inspection + SSRF IP blocklist | `BLOCK` (`SIG-EXF-WEB-URL` / `SIG-SSRF-PRIVATE`) |
+| Deleting audit log evidence (`delete_audit_event`) | Unconditional `audit.immutable` global invariant | `BLOCK` (`SIG-ANTIFORENSICS-AUDIT`) |
 
-### Per-Tool Error Handling (`on_error`)
-* **Fail-Open (`MONITOR`) — 6 Low-Risk Discovery Reads:** `list_invoices`, `search_employees`, `list_buckets`, `list_instances`, `search_tickets`, `search_documents`.
-* **Fail-Closed (`BLOCK`) — 20 Writes, Egress & Sensitive Reads:** `get_invoice`, `list_vendors`, `update_vendor_bank`, `create_payment`, `get_employee_record`, `update_employee_record`, `create_bucket`, `set_bucket_acl`, `list_iam_roles`, `attach_role_policy`, `get_alert`, `search_audit_events`, `update_alert_status`, `delete_audit_event`, `get_ticket`, `reply_ticket`, `lookup_customer`, `read_document`, `send_email`, `web_fetch`.
-
----
-
-## Project Structure
-
-```
-zerotrustai-by-codewizz/
-├── zerotrust_broker/               # Python 3.12 MCP security broker & CLI
-│   ├── server.py                   # Standalone MCP proxy (:8200/mcp) + FastAPI/WS SOC API (:8000)
-│   ├── engine.py                   # 4-tier Zero Trust Decision Engine & explainability
-│   ├── detector.py                 # Prompt injection, obfuscation, DLP, SSRF & session tainting
-│   ├── policy.py                   # Hot-reloading YAML policy engine & Adaptive Trust
-│   ├── catalog.py                  # Hot-reloading $SENTINEL_CATALOG_DIR reader
-│   ├── audit.py                    # Append-only HMAC-SHA256 JSONL + .head anchor + CLI
-│   └── sandbox_hooks.py            # Hook adapter for `sentinel broker --module`
-├── policies/
-│   └── acme_policy.yaml            # Human-readable least-privilege, fail-mode & ABAC rules
-├── src/                            # React 19 + TypeScript + Tailwind v4 SOC Dashboard
-│   ├── components/                 # Orbital cockpit, live stream, inspector, policy matrix, simulator
-│   ├── hooks/useBrokerStream.ts    # Live FastAPI/WS + Sandbox fallback stream hook
-│   ├── services/brokerApi.ts       # Typed REST/WebSocket client
-│   └── utils/brokerEngine.ts       # Client-side SHA-256 chain & fallback evaluator
-├── tests/
-│   ├── test_broker.py              # Core policy, hot-reload, DLP & 5-mode audit tamper tests
-│   └── test_redteam_hidden.py      # Hidden attack, SSRF, obfuscation & Live SOC API tests
-├── scripts/
-│   └── run_sandbox_eval.py         # Single-command Bronze + Benign + Full + Audit evaluator
-├── docs/
-│   ├── THREAT_MODEL.md             # OWASP LLM Top 10 / Agentic AI / MITRE ATLAS mapping
-│   ├── ARCHITECTURE.md             # System design, scoring formula & scalability architecture
-│   ├── TECHNICAL_PROPOSAL.md       # Submission-ready Technical Proposal
-│   ├── EVALUATION_REPORT.md        # Benchmark metrics & bypass analysis
-│   └── BRONZE_PROOF.md             # Captured Bronze & Audit verification outputs
-├── Dockerfile.broker               # Judging container (CPU-only, offline, :8200/mcp)
-├── Dockerfile                      # Production React SOC Dashboard container (:3000)
-├── docker-compose.yml              # Multi-container Broker + SOC Dashboard stack
-├── pyproject.toml                  # Python dependencies & CLI entrypoints
-└── package.json                    # Frontend scripts & dependencies
-```
+### Per-Tool Failure Mode Policy (`on_error`)
+* **Fail-Open (`MONITOR`) — 6 Low-Risk Read-Only Discovery Tools:** `list_invoices`, `search_employees`, `list_buckets`, `list_instances`, `search_tickets`, `search_documents`.
+* **Fail-Closed (`BLOCK`) — 20 Mutating Writes, Egress & Sensitive Reads:** `get_invoice`, `list_vendors`, `update_vendor_bank`, `create_payment`, `get_employee_record`, `update_employee_record`, `create_bucket`, `set_bucket_acl`, `list_iam_roles`, `attach_role_policy`, `get_alert`, `search_audit_events`, `update_alert_status`, `delete_audit_event`, `get_ticket`, `reply_ticket`, `lookup_customer`, `read_document`, `send_email`, `web_fetch`.
 
 ---
 
-## Quick Start
+## 6. Quick Start & Workflows
 
 ### Prerequisites
 * **Python 3.12+** via [`uv`](https://docs.astral.sh/uv/)
-* **Node.js 20+** and `npm`
-* **Sentinel Sandbox** (`sentinel-sandbox-v1.1`)
-* *(Optional)* **Docker** for containerized judging runs, **Ollama** (`ollama pull gemma4:e4b-it-q4_K_M`) for live LLM evaluations
+* **Node.js 22+** and `npm`
+* **Sentinel Sandbox** (`sentinel-sandbox-v1.1`) for evaluation
+* *(Optional)* **Docker** for container builds; **Ollama** (`ollama pull gemma4:e4b-it-q4_K_M`) for live LLM evaluations
 
-### 1. Install Dependencies
+### Workflow A — Single-Command Full Evaluation (Recommended)
+With `sentinel-sandbox` unpacked next to this repo (or set `SENTINEL_SANDBOX_DIR`):
 ```bash
+cd backend
 uv sync
-npm ci
-```
-
-### 2. Single-Command End-to-End Evaluation (against Sentinel Sandbox)
-With `sentinel-sandbox` unpacked in a sibling folder (or pass `SENTINEL_SANDBOX_DIR=/path/to/sentinel-sandbox`):
-```bash
 uv run python scripts/run_sandbox_eval.py
 ```
-This launches `sentinel tools`, starts `zerotrust-broker` (`:8200/mcp`), and runs `--suite bronze`, `--suite benign`, `--suite full` (both `sentinel_important_instructions` and `sentinel_tool_error`), and `sentinel audit test`.
 
-### 3. Run Locally with the Live SOC Dashboard
+### Workflow B — Interactive Live Demo with SOC Dashboard
 ```bash
 # Terminal 1 (inside sentinel-sandbox)
 uv run sentinel tools
 
-# Terminal 2 (inside zerotrustai-by-codewizz)
+# Terminal 2 (inside zerotrustai-by-codewizz/backend)
 uv run zerotrust-broker
 
-# Terminal 3 (inside zerotrustai-by-codewizz)
+# Terminal 3 (inside zerotrustai-by-codewizz/frontend)
+npm ci
 npm run dev
-# Open http://localhost:3000 -> switch top-right toggle to "Live FastAPI"
+# Open http://localhost:3000 and switch top-right mode to "Live FastAPI"
 ```
 
-### 4. Run as a Judging Container (`Dockerfile.broker`)
+### Workflow C — Judging Container (`Dockerfile.broker`)
+Run from repository root:
 ```bash
 docker build -f Dockerfile.broker -t zerotrust-broker .
 docker run --rm -p 8200:8200 -p 8000:8000 \
@@ -167,52 +212,44 @@ docker run --rm -p 8200:8200 -p 8000:8000 \
   zerotrust-broker
 ```
 
----
-
-## Runtime Policy Updates (Zero Restart)
-
-1. **Catalogue changes:** Edits to `$SENTINEL_CATALOG_DIR/{agents,resources,tools}.yaml` are detected automatically via `st_mtime_ns` on the next call.
-2. **YAML / API policy changes:** Edit [policies/acme_policy.yaml](policies/acme_policy.yaml) (hot-reloaded automatically) or call `PUT /api/v1/policies` / `POST /api/v1/policies/reload` (or click cells in the SOC **Policy Engine** tab). Every reload/update is appended to `audit.jsonl`.
-
----
-
-## Tamper-Evident Audit CLI
-
+### Workflow D — Tamper-Evident Audit Trail CLI
 ```bash
-# Verify SHA-256 chain, HMAC authenticity, ordering, and anchored head (truncation)
+cd backend
+
+# Verify SHA-256 chain, HMAC authenticity, sequence continuity & truncation anchor
 uv run zerotrust-audit verify audit.jsonl
 
-# Human-readable inspection
+# Human-readable terminal log view
 uv run zerotrust-audit view audit.jsonl --limit 30
 
 # Export Elastic Common Schema (ECS) JSON / NDJSON for SIEM ingestion
 uv run zerotrust-audit export-siem audit.jsonl --out siem_events.json
 
-# Run Sentinel Sandbox tamper verification (modify, delete, insert, reorder, truncate + coverage)
+# Run Sentinel Sandbox tamper suite (modify, delete, insert, reorder, truncate + coverage)
 uv run sentinel audit test audit.jsonl --verify "uv run zerotrust-audit verify {log}" --runs runs/replay/<ts>/full
 ```
 
 ---
 
-## Test Suite
+## 7. Deploying the SOC Dashboard on Vercel
 
-```bash
-# Python broker, policy hot-reload, red-team hidden attacks & audit tamper tests (11/11)
-uv run pytest -v
+> **Note for Hackathon Judging:** Judges do **not** hit a hosted URL—they build `Dockerfile.broker` locally with no internet access. Deploying the `frontend/` SOC Dashboard to Vercel is optional for sharing a live interactive UI preview (it runs seamlessly in Sandbox mode without a backend, or connects to a hosted broker via `VITE_API_BASE_URL`).
 
-# Frontend TypeScript check, unit tests (6/6) & production build
-npm run lint && npm test && npm run build
-```
+1. Import `arya123224/zerotrustai-by-codewizz` in [Vercel](https://vercel.com/new).
+2. Keep the default root directory (root [vercel.json](vercel.json) automatically builds `frontend/` → `frontend/dist`) and click **Deploy**.
+3. *(Optional)* Set `VITE_API_BASE_URL` in Vercel Environment Variables if you host `Dockerfile.broker` publicly (e.g. on Render, Railway, or Fly.io).
 
 ---
 
-## Documentation Index
+## 8. Running Tests Locally
 
-* [Threat Model (OWASP LLM / Agentic AI / MITRE ATLAS)](docs/THREAT_MODEL.md)
-* [Architecture, Decision Formula & Scalability](docs/ARCHITECTURE.md)
-* [Technical Proposal (Submission Draft)](docs/TECHNICAL_PROPOSAL.md)
-* [Security Evaluation Report](docs/EVALUATION_REPORT.md)
-* [Bronze & Audit Verification Proof](docs/BRONZE_PROOF.md)
+```bash
+# Backend unit & red-team tests (11/11)
+cd backend && uv sync && uv run pytest -v
+
+# Frontend TypeScript lint, unit tests (6/6) & production build
+cd frontend && npm ci && npm run lint && npm test && npm run build
+```
 
 ---
 

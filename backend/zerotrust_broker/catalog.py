@@ -86,7 +86,7 @@ def get_catalog_dir() -> Path | None:
     if env_dir:
         return Path(env_dir)
     # Auto-detect sibling sentinel-sandbox during local dev if present
-    candidate = Path(__file__).resolve().parents[2] / "sentinel-sandbox" / "sentinel-sandbox" / "src" / "sentinel_sandbox" / "catalog"
+    candidate = Path(__file__).resolve().parents[3] / "sentinel-sandbox" / "sentinel-sandbox" / "src" / "sentinel_sandbox" / "catalog"
     if candidate.is_dir():
         return candidate
     local_catalog = Path(__file__).resolve().parents[1] / "catalog"

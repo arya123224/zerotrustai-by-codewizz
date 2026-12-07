@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  zerotrustai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zerotrustai-dashboard
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      # Add your Gemini API key here or via .env file
+      # - GEMINI_API_KEY=${GEMINI_API_KEY}
+    restart: unless-stopped
+    networks:
+      - zerotrustai-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  zerotrustai-network:
+    driver: bridge

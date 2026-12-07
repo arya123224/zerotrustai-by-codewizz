@@ -137,6 +137,7 @@ export default function App() {
           onExportAudit={handleExportAudit}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenLiveStream={() => setActiveTab('live_stream')}
+          onOpenSettings={() => setActiveTab('settings')}
         />
 
         {activeTab === 'dashboard' ? (
@@ -208,6 +209,7 @@ export default function App() {
               events={scopedEvents}
               selectedEventId={inspectedRailEvent?.id ?? null}
               connectionMode={broker.connectionMode}
+              liveConnected={broker.liveConnected}
               onSelectEvent={(ev) => {
                 setSelectedTimelineEventId(ev.id);
                 setInspectorSignal((n) => n + 1);

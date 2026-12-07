@@ -235,14 +235,14 @@ export function useBrokerStream() {
         ws.onerror = () => {
           if (!cancelled) {
             setLiveConnected(false);
-            setLiveNotice('FastAPI WebSocket unreachable — streaming Sandbox fallback');
+            setLiveNotice('Broker WebSocket unreachable — running in-browser Sandbox');
           }
         };
       } catch {
         if (!cancelled) {
           setLiveConnected(false);
           setLiveNotice(
-            `FastAPI backend (${apiBaseUrl}) offline — running Sentinel Sandbox stream`
+            'Broker API unreachable — running in-browser Sandbox fallback'
           );
         }
       }

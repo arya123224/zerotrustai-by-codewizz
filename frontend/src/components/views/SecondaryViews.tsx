@@ -395,7 +395,7 @@ export const SettingsView: React.FC<{
               Connection Mode
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
-              Switch between Sentinel Sandbox Mock Stream and Live FastAPI WebSocket
+              Switch between In-Browser Sandbox Engine and Live FastAPI WebSocket
             </div>
           </div>
           <div className="inline-flex rounded-lg bg-[#080A0C] border border-[#1E2429] p-0.5">
@@ -408,7 +408,7 @@ export const SettingsView: React.FC<{
                   : 'text-slate-400'
               }`}
             >
-              Mock Sandbox
+              In-Browser Sandbox
             </button>
             <button
               type="button"

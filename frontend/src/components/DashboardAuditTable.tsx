@@ -8,6 +8,7 @@ interface DashboardAuditTableProps {
   events: ToolCallEvent[];
   selectedEventId: string | null;
   connectionMode: 'mock' | 'live';
+  liveConnected?: boolean;
   onSelectEvent: (event: ToolCallEvent) => void;
   onInspectEvent: (event: ToolCallEvent) => void;
   onOpenLedgerModal: () => void;
@@ -28,6 +29,7 @@ export const DashboardAuditTable: React.FC<DashboardAuditTableProps> = ({
   events,
   selectedEventId,
   connectionMode,
+  liveConnected = false,
   onSelectEvent,
   onInspectEvent,
   onOpenLedgerModal,
@@ -85,8 +87,10 @@ export const DashboardAuditTable: React.FC<DashboardAuditTableProps> = ({
             >
               <Radio className="w-3 h-3" />
               {connectionMode === 'live'
-                ? 'Live FastAPI Stream'
-                : 'Simulated Broker Stream'}
+                ? liveConnected
+                  ? 'Live FastAPI Stream'
+                  : 'Sandbox Fallback Stream'
+                : 'Sandbox Broker Stream'}
             </span>
           </div>
           <p

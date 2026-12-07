@@ -24,6 +24,7 @@ interface TopHeaderProps {
   onExportAudit: (format: 'json' | 'csv') => void;
   onOpenMobileMenu: () => void;
   onOpenLiveStream: () => void;
+  onOpenSettings?: () => void;
 }
 
 const TIMEFRAMES: TimeframeKey[] = ['1H', '24H', '7D', '30D'];
@@ -40,11 +41,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onExportAudit,
   onOpenMobileMenu,
   onOpenLiveStream,
+  onOpenSettings,
 }) => {
   const { theme, setTheme } = useTheme();
   const isLight = theme === 'light';
   const [exportOpen, setExportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const isLiveFallback = connectionMode === 'live' && !liveConnected;
+  const isLiveOk = connectionMode === 'live' && liveConnected;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -58,20 +62,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
   return (
     <header
-      className={`border-b backdrop-blur-md px-4 sm:px-6 py-4 transition-colors ${
+      className={`border-b backdrop-blur-md px-4 sm:px-6 py-3.5 transition-colors ${
         isLight
           ? 'border-[#DCE3DB] bg-[#F5F8F4]/90'
           : 'border-[#1A1F24] bg-[#080A0C]/95'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Left: Title + Subtitle + Live Intercepting pill */}
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
+        {/* Left: Title + Subtitle + Truthful Status Pill */}
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className={`lg:hidden p-2 rounded-lg border ${
+            className={`lg:hidden p-2 rounded-lg border shrink-0 ${
               isLight
                 ? 'bg-white border-[#DDE3DB] text-[#353C36] hover:text-[#181A18]'
                 : 'bg-[#111417] border-[#1E2429] text-slate-300 hover:text-white'
@@ -80,8 +84,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <Menu className="w-4 h-4" />
           </button>
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1
                 className={`text-lg sm:text-xl font-semibold tracking-tight whitespace-nowrap ${
                   isLight ? 'text-[#181A18]' : 'text-[#F8FAFC]'
@@ -89,20 +93,48 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               >
                 {pageTitle}
               </h1>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0 ${
-                  isLight
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-                    isLight ? 'bg-emerald-600' : 'bg-emerald-400'
+              {isLiveFallback ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  title={
+                    liveNotice ??
+                    'Broker API unreachable — running in-browser Sandbox fallback. Click to configure endpoint.'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                    isLight
+                      ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                      : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
                   }`}
-                />
-                Live Intercepting
-              </span>
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isLight ? 'bg-amber-600' : 'bg-amber-400'
+                    }`}
+                  />
+                  API Offline · Sandbox
+                </button>
+              ) : (
+                <span
+                  title={
+                    isLiveOk
+                      ? 'Connected to FastAPI Broker & WebSocket stream'
+                      : 'Client-side ZeroTrust Policy & Detection Engine active'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0 ${
+                    isLight
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                      isLight ? 'bg-emerald-600' : 'bg-emerald-400'
+                    }`}
+                  />
+                  {isLiveOk ? 'Live API Active' : 'Live Intercepting'}
+                </span>
+              )}
             </div>
             <p
               className={`text-xs mt-0.5 truncate ${
@@ -110,13 +142,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               }`}
             >
               Sentinel Sandbox · Acme Global · 5 Agents · 26 MCP Tools
-              {liveNotice ? ` · ${liveNotice}` : ''}
+              {isLiveOk ? ' · Remote Broker Connected' : ''}
             </p>
           </div>
         </div>
 
         {/* Right: Cohesive Upper-Right Utility Dock + Action Controls */}
-        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto min-w-0">
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 ml-auto">
           {/* Unified Segmented Control Dock (Timeframe | Connection | Theme) */}
           <div
             className={`contents md:inline-flex md:flex-nowrap md:items-center md:h-9 md:px-1 md:rounded-xl md:border md:gap-1 ${
@@ -165,7 +197,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               }`}
             />
 
-            {/* Mock / Live API Connection Toggle */}
+            {/* Sandbox / Live API Connection Toggle */}
             <div
               role="group"
               aria-label="Broker connection mode"
@@ -178,14 +210,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleConnectionMode('mock')}
-                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                title="Run in-browser ZeroTrust Policy & Detection Engine"
+                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 border ${
                   connectionMode === 'mock'
                     ? isLight
-                      ? 'bg-[#EEF2ED] text-[#181A18] font-semibold'
-                      : 'bg-[#181D23] text-[#F8FAFC]'
+                      ? 'bg-[#EEF2ED] text-[#181A18] border-[#C6D1C4] font-semibold'
+                      : 'bg-[#13222B] text-[#F8FAFC] border-cyan-500/35'
                     : isLight
-                    ? 'text-[#5C655D] hover:text-[#181A18]'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'text-[#5C655D] hover:text-[#181A18] border-transparent'
+                    : 'text-slate-400 hover:text-slate-200 border-transparent'
                 }`}
               >
                 <Radio
@@ -193,19 +226,28 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     isLight ? 'text-[#2F6F49]' : 'text-cyan-400'
                   }`}
                 />
-                Mock
+                Sandbox
               </button>
               <button
                 type="button"
                 onClick={() => onToggleConnectionMode('live')}
-                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                title={
+                  liveConnected
+                    ? 'Connected to remote FastAPI Broker'
+                    : liveNotice ?? 'Connect to FastAPI Broker API'
+                }
+                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 border ${
                   connectionMode === 'live'
-                    ? isLight
-                      ? 'bg-[#EEF2ED] text-[#181A18] font-semibold'
-                      : 'bg-[#181D23] text-[#F8FAFC]'
+                    ? liveConnected
+                      ? isLight
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold'
+                        : 'bg-[#132924] text-emerald-300 border-emerald-500/35'
+                      : isLight
+                      ? 'bg-amber-50 text-amber-800 border-amber-300 font-semibold'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                     : isLight
-                    ? 'text-[#5C655D] hover:text-[#181A18]'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'text-[#5C655D] hover:text-[#181A18] border-transparent'
+                    : 'text-slate-400 hover:text-slate-200 border-transparent'
                 }`}
               >
                 {liveConnected ? (
@@ -246,10 +288,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 type="button"
                 onClick={() => setTheme('dark')}
                 aria-pressed={theme === 'dark'}
-                className={`h-7 inline-flex items-center gap-1 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`h-7 inline-flex items-center gap-1 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 border ${
                   theme === 'dark'
-                    ? 'bg-[#181D23] text-[#F8FAFC]'
-                    : 'text-[#5C655D] hover:text-[#181A18]'
+                    ? 'bg-[#16222A] text-[#F8FAFC] border-cyan-500/30'
+                    : 'text-[#5C655D] hover:text-[#181A18] border-transparent'
                 }`}
               >
                 <Moon
@@ -263,10 +305,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 type="button"
                 onClick={() => setTheme('light')}
                 aria-pressed={theme === 'light'}
-                className={`h-7 inline-flex items-center gap-1 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`h-7 inline-flex items-center gap-1 px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 border ${
                   theme === 'light'
-                    ? 'bg-[#181A18] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#181A18] text-white border-[#181A18]'
+                    : 'text-slate-400 hover:text-slate-200 border-transparent'
                 }`}
               >
                 <Sun

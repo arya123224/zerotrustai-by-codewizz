@@ -272,6 +272,8 @@ export default function App() {
                   agents={broker.agents}
                   tools={broker.tools}
                   onEvaluate={broker.evaluateAttack}
+                  onStepUpDecision={broker.resolveStepUp}
+                  onInspectEvent={(ev) => setDrawerEventId(ev.id)}
                   onJumpToAudit={() => setActiveTab('audit_trail')}
                 />
               )}

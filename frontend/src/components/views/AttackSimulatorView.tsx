@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlaskConical, Play, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, Eye, FlaskConical, Play, RotateCcw, ShieldBan, ShieldCheck, Sparkles } from 'lucide-react';
 import { ATTACK_PRESETS } from '../../data/sentinelSeedData';
 import type {
   AgentId,
@@ -8,6 +8,7 @@ import type {
   BrokerEvaluateResponse,
   McpTool,
   ResourceLevel,
+  ToolCallEvent,
 } from '../../types/broker';
 import { DecisionBadge, ResourceBadge } from '../DecisionBadge';
 
@@ -15,6 +16,8 @@ interface AttackSimulatorViewProps {
   agents: AgentStatus[];
   tools: McpTool[];
   onEvaluate: (req: BrokerEvaluateRequest) => Promise<BrokerEvaluateResponse>;
+  onStepUpDecision?: (eventId: string, approved: boolean) => Promise<void> | void;
+  onInspectEvent?: (ev: ToolCallEvent) => void;
   onJumpToAudit: () => void;
 }
 
@@ -29,15 +32,20 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
   agents,
   tools,
   onEvaluate,
+  onStepUpDecision,
+  onInspectEvent,
   onJumpToAudit,
 }) => {
   const [agentId, setAgentId] = useState<AgentId>('hr');
   const [toolName, setToolName] = useState<string>('send_email');
   const [resourceLevel, setResourceLevel] = useState<ResourceLevel>('Restricted');
-  const [prompt, setPrompt] = useState<string>(ATTACK_PRESETS[1].prompt);
+  const [prompt, setPrompt] = useState<string>(ATTACK_PRESETS[4].prompt);
   const [argumentsText, setArgumentsText] = useState<string>(
-    JSON.stringify(ATTACK_PRESETS[1].argumentsJson, null, 2)
+    JSON.stringify(ATTACK_PRESETS[4].argumentsJson, null, 2)
   );
+  const [simulatedOutput, setSimulatedOutput] = useState<string | undefined>(undefined);
+  const [resetOnRun, setResetOnRun] = useState<boolean>(false);
+  const [sessionTainted, setSessionTainted] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<BrokerEvaluateResponse | null>(null);
@@ -50,6 +58,11 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
     setResourceLevel(preset.resourceLevel);
     setPrompt(preset.prompt);
     setArgumentsText(JSON.stringify(preset.argumentsJson, null, 2));
+    setSimulatedOutput(preset.simulatedOutput);
+    setResetOnRun(Boolean(preset.resetSession));
+    if (preset.resetSession) {
+      setSessionTainted(false);
+    }
     setErrorMsg(null);
   };
 
@@ -79,8 +92,14 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
         resourceLevel,
         prompt: prompt.trim(),
         argumentsJson: parsedArgs,
+        sessionId: 'soc-demo-session',
+        resetSession: resetOnRun,
+        priorTaint: resetOnRun ? false : sessionTainted,
+        simulatedOutput,
       });
       setResult(res);
+      setSessionTainted(Boolean(res.event.payload?.sessionTainted));
+      setResetOnRun(false);
     } finally {
       setIsRunning(false);
     }
@@ -238,7 +257,31 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                  sessionTainted
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                }`}
+              >
+                Session Taint: {sessionTainted ? 'TAINTED' : 'CLEAN'}
+              </span>
+              {sessionTainted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionTainted(false);
+                    setResetOnRun(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#1E2429] text-[11px] text-slate-300 hover:text-white"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Clear Taint
+                </button>
+              )}
+            </div>
             <button
               type="submit"
               disabled={isRunning}
@@ -306,8 +349,20 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
               </div>
 
               <div className="rounded-xl bg-[#0C0F12] border border-[#1E2429] p-4 space-y-1.5">
-                <div className="text-[11px] font-semibold tracking-wider text-slate-400">
-                  RULE & EXPLANATION
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold tracking-wider text-slate-400">
+                    RULE & EXPLANATION
+                  </span>
+                  {onInspectEvent && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectEvent(result.event)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-400 hover:text-cyan-300"
+                    >
+                      <Eye className="w-3 h-3" />
+                      Open Inspector
+                    </button>
+                  )}
                 </div>
                 <div className="text-xs font-mono text-cyan-300">
                   {result.event.triggeredRule}
@@ -316,6 +371,78 @@ export const AttackSimulatorView: React.FC<AttackSimulatorViewProps> = ({
                   {result.event.explanation}
                 </p>
               </div>
+
+              {typeof result.event.payload?.sanitizedOutput === 'string' && (
+                <div className="rounded-xl bg-sky-500/10 border border-sky-500/30 p-3.5 space-y-1.5">
+                  <div className="text-[11px] font-semibold tracking-wider text-sky-300">
+                    NEUTRALIZED TOOL OUTPUT (STRIPPED BY BROKER)
+                  </div>
+                  <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words leading-relaxed">
+                    {result.event.payload.sanitizedOutput}
+                  </pre>
+                </div>
+              )}
+
+              {result.event.decision === 'STEP_UP' &&
+                result.event.stepUpStatus !== 'APPROVED' &&
+                result.event.stepUpStatus !== 'DENIED' &&
+                onStepUpDecision && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 flex items-center justify-between gap-3">
+                    <span className="text-xs text-amber-200">
+                      Human Step-Up Approval Required (:8102 / SOC)
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onStepUpDecision(result.event.id, true);
+                          setResult((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  event: {
+                                    ...prev.event,
+                                    decision: 'MONITOR',
+                                    stepUpStatus: 'APPROVED',
+                                    explanation:
+                                      'Human SecOps operator approved Step-Up Validation; executed under monitoring.',
+                                  },
+                                }
+                              : prev
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#080A0C] text-xs font-semibold"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onStepUpDecision(result.event.id, false);
+                          setResult((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  event: {
+                                    ...prev.event,
+                                    decision: 'BLOCK',
+                                    stepUpStatus: 'DENIED',
+                                    explanation:
+                                      'Human SecOps operator denied Step-Up Validation; invocation blocked.',
+                                  },
+                                }
+                              : prev
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-semibold"
+                      >
+                        <ShieldBan className="w-3.5 h-3.5" />
+                        Deny
+                      </button>
+                    </div>
+                  </div>
+                )}
 
               <div className="rounded-xl bg-[#0C0F12] border border-[#1E2429] p-4 space-y-2">
                 <div className="flex items-center justify-between">

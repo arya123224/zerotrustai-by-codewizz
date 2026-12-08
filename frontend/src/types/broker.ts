@@ -174,6 +174,10 @@ export interface BrokerEvaluateRequest {
   resourceLevel: ResourceLevel;
   prompt: string;
   argumentsJson?: Record<string, unknown>;
+  sessionId?: string;
+  resetSession?: boolean;
+  priorTaint?: boolean;
+  simulatedOutput?: string;
 }
 
 export interface BrokerEvaluateResponse {

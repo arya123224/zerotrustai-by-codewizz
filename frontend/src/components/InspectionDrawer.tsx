@@ -208,6 +208,31 @@ export const InspectionDrawer: React.FC<InspectionDrawerProps> = ({
           </p>
         </div>
 
+        {typeof event.payload?.sanitizedOutput === 'string' && (
+          <div
+            className={`rounded-xl border p-4 space-y-2 ${
+              isLight
+                ? 'bg-sky-50 border-sky-200'
+                : 'bg-sky-500/10 border-sky-500/30'
+            }`}
+          >
+            <div
+              className={`text-[11px] font-semibold tracking-wider ${
+                isLight ? 'text-sky-800' : 'text-sky-300'
+              }`}
+            >
+              SANITIZED OUTPUT (INSPECT_OUTPUT) · SESSION TAINTED
+            </div>
+            <pre
+              className={`text-[11px] font-mono whitespace-pre-wrap break-words leading-relaxed ${
+                isLight ? 'text-slate-800' : 'text-slate-200'
+              }`}
+            >
+              {event.payload.sanitizedOutput}
+            </pre>
+          </div>
+        )}
+
         {/* Step-Up Actions */}
         {isPendingStepUp && (
           <div

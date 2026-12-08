@@ -427,6 +427,8 @@ export function useBrokerStream() {
         policies: policiesRef.current,
         prevHash,
         blockNumber: nextBlock,
+        priorTaint: req.resetSession ? false : req.priorTaint,
+        simulatedOutput: req.simulatedOutput,
       });
 
       pushLocalEvaluation(res.event, res.auditEntry, true);

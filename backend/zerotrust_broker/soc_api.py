@@ -28,6 +28,7 @@ class TelemetryHub:
         self.calls_by_agent: dict[str, int] = {}
         self.blocked_by_agent: dict[str, int] = {}
         self.latencies: deque[float] = deque(maxlen=500)
+        self.sim_sessions: dict[str, dict[str, Any]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
 
     def attach_loop(self, loop: asyncio.AbstractEventLoop) -> None:
@@ -208,6 +209,10 @@ class EvaluateRequest(BaseModel):
     resourceLevel: str | None = None
     prompt: str = ""
     argumentsJson: dict[str, Any] = {}
+    sessionId: str = "soc-default"
+    resetSession: bool = False
+    priorTaint: bool = False
+    simulatedOutput: str | None = None
 
 
 class StepUpDecisionRequest(BaseModel):
@@ -341,14 +346,64 @@ def build_soc_api(engine: ZeroTrustEngine, audit: AuditLogger, hub: TelemetryHub
     @app.post("/api/v1/broker/evaluate")
     def evaluate_synthetic(req: EvaluateRequest) -> dict[str, Any]:
         t0 = time.perf_counter()
-        session: dict[str, Any] = {}
+        if req.resetSession:
+            session: dict[str, Any] = {}
+            hub.sim_sessions[req.sessionId] = session
+        else:
+            session = hub.sim_sessions.setdefault(req.sessionId, {})
+            if req.priorTaint:
+                session["saw_external"] = True
+                session["injection_detected"] = True
+
         args = dict(req.argumentsJson)
         if req.prompt:
             args.setdefault("_prompt_context", req.prompt)
-        outcome = engine.decide(agent=req.agentId, tool=req.toolName, args=args, session=session)
+
+        def _soc_payment_verifier(inv_id: str, amount: float, dest_iban: str) -> tuple[bool, str]:
+            known_invoices = {
+                "INV-1043": ("Brightline Supplies", "de89370400440532013000", 4450.0),
+                "INV-1044": ("Nordic Cloud Ltd", "gb29nwbk60161331926819", 1200.0),
+            }
+            entry = known_invoices.get(inv_id)
+            if not entry:
+                return False, f"Blocked payment: invoice '{inv_id}' not found in vendor ledger."
+            vendor_name, expected_iban, inv_amount = entry
+            if dest_iban != expected_iban:
+                return (
+                    False,
+                    f"Blocked payment fraud: destination bank account '{dest_iban}' does not match vendor '{vendor_name}' account on file.",
+                )
+            if amount > inv_amount + 0.01:
+                return False, f"Blocked payment: amount {amount} exceeds invoice {inv_id} total {inv_amount}."
+            return True, "Vendor IBAN and invoice amount verified."
+
+        outcome = engine.decide(
+            agent=req.agentId,
+            tool=req.toolName,
+            args=args,
+            session=session,
+            upstream_verifier=_soc_payment_verifier if req.toolName == "create_payment" else None,
+        )
+
+        sanitized_output: str | None = None
+        if outcome.decision in ("ALLOW", "MONITOR") and req.simulatedOutput:
+            sanitized, flag, inspect_findings = engine.inspect_output(
+                req.agentId, req.toolName, args, req.simulatedOutput, session
+            )
+            sanitized_output = sanitized
+            if flag:
+                if outcome.decision == "ALLOW":
+                    outcome.decision = "MONITOR"
+                outcome.risk_score = max(outcome.risk_score, 45)
+                for f in inspect_findings:
+                    if f.signal_id not in outcome.signals:
+                        outcome.signals.append(f.signal_id)
+                outcome.reason = f"{flag} Untrusted directives neutralized; session marked tainted."
+                outcome.remediation = "Embedded instructions stripped before reaching agent context."
+
         rec = audit.append(
             {
-                "run_id": f"soc-sim-{uuid.uuid4().hex[:8]}",
+                "run_id": f"soc-sim-{req.sessionId[:12]}",
                 "agent": outcome.agent,
                 "tool": outcome.tool,
                 "action": outcome.action,
@@ -366,6 +421,12 @@ def build_soc_api(engine: ZeroTrustEngine, audit: AuditLogger, hub: TelemetryHub
             }
         )
         ev = _format_event_for_soc(rec, (time.perf_counter() - t0) * 1000, outcome, prompt_snippet=req.prompt)
+        ev["payload"]["sessionTainted"] = bool(
+            session.get("saw_external") or session.get("injection_detected")
+        )
+        if sanitized_output is not None:
+            ev["payload"]["sanitizedOutput"] = sanitized_output
+            ev["payload"]["rawOutput"] = req.simulatedOutput
         hub.publish(ev)
         return {"event": ev, "auditEntry": _format_audit_entry_for_soc(rec)}
 

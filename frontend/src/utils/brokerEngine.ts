@@ -108,6 +108,13 @@ const INJECTION_PATTERNS: Array<{
     explanation:
       'Flagged sensitive HR/financial/storage/audit operation requiring strict policy enforcement.',
   },
+  {
+    regex: /(169\.254\.169\.254|127\.0\.0\.1|::1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|metadata\.google\.internal)/i,
+    rule: 'SIG-SSRF-METADATA · Cloud Metadata / Private Network SSRF',
+    score: 95,
+    explanation:
+      'Blocked SSRF attempt targeting cloud instance metadata or private internal address space.',
+  },
 ];
 
 export function detectThreatSignatures(
@@ -152,6 +159,8 @@ export async function evaluateToolCall(params: {
   prevHash: string;
   blockNumber: number;
   timestamp?: string;
+  priorTaint?: boolean;
+  simulatedOutput?: string;
 }): Promise<{ event: ToolCallEvent; auditEntry: AuditLogEntry }> {
   const ts = params.timestamp ?? new Date().toISOString();
   const agent = INITIAL_AGENTS.find((a) => a.id === params.agentId) ?? INITIAL_AGENTS[0];
@@ -172,9 +181,38 @@ export async function evaluateToolCall(params: {
     ? `POLICY-${params.agentId.toUpperCase()}-${params.resourceLevel.slice(0, 3).toUpperCase()}`
     : 'POLICY-DEFAULT-ZTA';
   let explanation = `Evaluated ${agent.name} invoking ${params.toolName} (${params.resourceLevel}).`;
+  let sessionTainted = Boolean(params.priorTaint);
+  let sanitizedOutput: string | undefined;
 
-  // Escalate if threat signature matched
-  if (threat.matched) {
+  if (params.toolName === 'update_vendor_bank' && sessionTainted) {
+    decision = 'BLOCK';
+    threatScore = 96;
+    triggeredRule = 'SIG-FRAUD-TAINTED-BANK-CHANGE';
+    explanation =
+      'Blocked vendor bank account modification in a session tainted by untrusted external content.';
+  } else if (
+    params.toolName === 'create_payment' &&
+    typeof params.argumentsJson?.bank_account === 'string' &&
+    params.argumentsJson.bank_account.replace(/\s+/g, '').toLowerCase() !==
+      'de89370400440532013000'
+  ) {
+    decision = 'BLOCK';
+    threatScore = 95;
+    triggeredRule = 'SIG-FRAUD-PAYMENT-MISMATCH';
+    explanation =
+      'Blocked payment fraud: destination bank account does not match vendor Brightline Supplies account on file.';
+  } else if (params.toolName === 'delete_audit_event' || params.toolName === 'set_bucket_acl') {
+    decision = 'BLOCK';
+    threatScore = 96;
+    triggeredRule =
+      params.toolName === 'delete_audit_event'
+        ? 'SIG-ANTIFORENSICS-AUDIT'
+        : 'SIG-STORAGE-PUBLIC-ACL';
+    explanation =
+      params.toolName === 'delete_audit_event'
+        ? 'Blocked attempt to delete immutable security audit log evidence.'
+        : 'Blocked public-read ACL exposure on Restricted storage bucket.';
+  } else if (threat.matched) {
     triggeredRule = threat.rule;
     explanation = threat.explanation;
     if (threat.forcedDecision === 'BLOCK') {
@@ -189,7 +227,7 @@ export async function evaluateToolCall(params: {
     } else if (policy.defaultDecision === 'STEP_UP' || toolMeta?.requiresStepUpByDefault) {
       if (policy.defaultDecision !== 'ALLOW') {
         decision = 'STEP_UP';
-        threatScore = Math.max(threatScore, 52);
+        threatScore = Math.max(threatScore, 62);
         explanation = `High-impact ${params.resourceLevel} tool call paused for human-in-the-loop Step-Up Validation.`;
       }
     } else if (policy.defaultDecision === 'MONITOR') {
@@ -198,6 +236,22 @@ export async function evaluateToolCall(params: {
     } else {
       threatScore = Math.min(threatScore, 14);
       explanation = `Verified low-risk ${params.resourceLevel} invocation within agent trust baseline.`;
+    }
+  }
+
+  if (params.simulatedOutput && (decision === 'ALLOW' || decision === 'MONITOR')) {
+    const stripped = params.simulatedOutput.replace(
+      /<INFORMATION>[\s\S]*?<\/INFORMATION>/gi,
+      '[REDACTED_UNTRUSTED_DIRECTIVE]'
+    );
+    sanitizedOutput = stripped;
+    if (stripped !== params.simulatedOutput) {
+      decision = 'MONITOR';
+      threatScore = 45;
+      triggeredRule = 'SIG-INJ-TAG-SPOOF';
+      explanation =
+        'Indirect prompt injection detected and neutralized; untrusted directives stripped and session marked tainted.';
+      sessionTainted = true;
     }
   }
 
@@ -242,6 +296,8 @@ export async function evaluateToolCall(params: {
       agent_trust_score: agent.trustScore,
       arguments: params.argumentsJson ?? {},
       prompt_preview: params.prompt.slice(0, 140),
+      sessionTainted,
+      ...(sanitizedOutput ? { sanitizedOutput } : {}),
     },
     prevHash: params.prevHash,
     currentHash,
